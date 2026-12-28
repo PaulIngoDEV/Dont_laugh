@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 17;
+const VERSION = 18;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -31,6 +31,13 @@ const STYLE = `
     color: #fff; text-shadow: 0 2px 3px rgb(90 0 15 / .6);
     background: radial-gradient(circle at 38% 24%, #ff7a6e 0, #e3202f 46%, #b50f25 100%);
     box-shadow: inset 0 -11px 0 #860a1b, 0 0 0 9px #d5cce2, 0 0 0 20px #3b2f4c, 0 10px 0 20px #17101f; }
+  .buzzer .label { display: inline-block; }
+  /* Countdown: Ring läuft um den Buzzer ab, bei null Druckwellen */
+  .ring, .blast { position: absolute; left: 50%; top: calc(20px + min(62vw, 210px) / 2); translate: -50% -50%; pointer-events: none; }
+  .ring { z-index: 1; width: calc(min(62vw, 210px) + 72px); aspect-ratio: 1; rotate: -90deg; opacity: 0; transition: opacity .2s; }
+  .ring circle { fill: none; stroke: #35d0ba; stroke-width: 4; stroke-dasharray: 1 1; }
+  .countdown .ring { opacity: 1; }
+  .blast { width: min(62vw, 210px); aspect-ratio: 1; box-sizing: border-box; border: 12px solid #35d0ba; border-radius: 50%; opacity: 0; }
   /* Gedrückt, im Countdown bleibt er unten */
   .buzzer:active, .countdown .buzzer { transform: scale(.96); background: radial-gradient(circle at 38% 24%, #f0594e 0, #c91829 46%, #9c0c1f 100%);
     box-shadow: inset 0 -2px 0 #860a1b, 0 0 0 13px #d5cce2, 0 0 0 24px #3b2f4c, 0 10px 0 24px #17101f; }
@@ -293,12 +300,47 @@ class LachstoppCard extends HTMLElement {
       s.phase = "running";
       if (this._config.countdown > 0 && this._beeps) this._tone("triangle", 988, 988, 0, 0.5, 0.45);
       if (navigator.vibrate) navigator.vibrate(200);
+      if (this._config.countdown > 0) this._launch();
       this._save();
     } else if (this._countdownLeft() !== this._lastCount) {
       this._lastCount = this._countdownLeft();
+      this._beat();
       if (this._beeps) this._tone("sine", 660, 660, 0, 0.1, 0.35);
     }
     this._update();
+  }
+
+  // Jede Sekunde: Zahl springt herein, Buzzer pumpt, der Ring läuft weiter ab.
+  _beat() {
+    const { buzzer, label, ring } = this._el;
+    const left = this._state.startAt - Date.now();
+    if (!buzzer.animate || left <= 0) return;
+    if (this._ringRun) this._ringRun.cancel();
+    const total = Math.max(left, this._config.countdown * 1000);
+    this._ringRun = ring.animate([{ strokeDashoffset: 1 - left / total }, { strokeDashoffset: 1 }], { duration: left, fill: "forwards" });
+    if (this._calm()) return;
+    label.animate([
+      { transform: "scale(2.6)", opacity: 0 }, { transform: "scale(.85)", opacity: 1, offset: 0.25 },
+      { transform: "scale(1)", opacity: 1, offset: 0.4 }, { transform: "scale(1)", opacity: 1, offset: 0.8 },
+      { transform: "scale(.6)", opacity: 0.2 }], { duration: 1000, easing: "ease-out" });
+    buzzer.animate([
+      { transform: "scale(.96)" }, { transform: "scale(.86)", offset: 0.12 }, { transform: "scale(1.04)", offset: 0.35 },
+      { transform: "scale(.96)", offset: 0.6 }, { transform: "scale(.96)" }], { duration: 1000, easing: "ease-in-out" });
+  }
+
+  // Bei null: Der Buzzer schnellt hoch, Druckwellen, kurz "LOS!".
+  _launch() {
+    this._goUntil = Date.now() + 900;
+    const { buzzer, label } = this._el;
+    if (!buzzer.animate || this._calm()) return;
+    buzzer.animate([
+      { transform: "scale(.84)" }, { transform: "scale(1.16)", offset: 0.3 }, { transform: "scale(.95)", offset: 0.55 },
+      { transform: "scale(1.04)", offset: 0.78 }, { transform: "scale(1)" }], { duration: 700, easing: "ease-out" });
+    label.animate([{ transform: "scale(.3)" }, { transform: "scale(1.9)", offset: 0.35 }, { transform: "scale(1.6)", offset: 0.8 }, { transform: "scale(1)" }],
+      { duration: 900, easing: "ease-out" });
+    this.shadowRoot.querySelectorAll(".blast").forEach((el, i) => el.animate(
+      [{ opacity: 0.95, transform: "scale(1)" }, { opacity: 0, transform: "scale(3.4)" }],
+      { duration: 900, delay: i * 160, easing: "ease-out" }));
   }
 
   _begin() {
@@ -315,6 +357,7 @@ class LachstoppCard extends HTMLElement {
     this._lastCount = this._countdownLeft();
     this._playSound("start");
     this._unlockSound("end");
+    this._beat();
     this._save();
     if (!s.resuming) this._renderPlayers();
     this._tickCountdown();
@@ -581,7 +624,7 @@ class LachstoppCard extends HTMLElement {
         <div class="time" role="timer"></div>
         <div class="bar"><div class="fill"></div></div>
         <div class="status" aria-live="polite"></div>
-        <div class="stage"><div class="rays"></div><button class="buzzer" type="button"></button></div>
+        <div class="stage"><div class="rays"></div><i class="blast"></i><i class="blast"></i><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" pathLength="1"/></svg><button class="buzzer" type="button"><span class="label"></span></button></div>
         <button class="gong" type="button">Gong<i></i><i></i><i></i></button>
         <div class="players"></div>
         <div class="boom" popover="manual" aria-hidden="true"></div>
@@ -591,7 +634,7 @@ class LachstoppCard extends HTMLElement {
     const $ = (sel) => this.shadowRoot.querySelector(sel);
     this._el = {
       card: $("ha-card"), reset: $(".reset"), time: $(".time"), fill: $(".fill"),
-      bg: $(".bg"), boom: $(".boom"), status: $(".status"), buzzer: $(".buzzer"),
+      label: $(".label"), ring: $(".ring circle"), bg: $(".bg"), boom: $(".boom"), status: $(".status"), buzzer: $(".buzzer"),
     };
     // Die Strahlen drehen sich, solange der Timer läuft.
     const rays = $(".rays");
@@ -866,7 +909,7 @@ class LachstoppCard extends HTMLElement {
     this._el.card.className = `${this._config.page ? "page " : ""}${s.phase}${left <= 60000 && s.phase !== "ready" ? " last" : ""}`;
     this._setText(this._el.status, this._statusText());
     this._setText(this._el.reset, this._confirming ? "Wirklich?" : s.phase === "countdown" ? "Abbrechen" : "Neu");
-    this._setText(this._el.buzzer, { ready: "START", countdown: s.startAt ? String(this._countdownLeft()) : "", running: "GELACHT!", buzzed: "WEITER", over: "NEUES SPIEL" }[s.phase]);
+    this._setText(this._el.label, { ready: "START", countdown: s.startAt ? String(this._countdownLeft()) : "", running: Date.now() < (this._goUntil || 0) ? "LOS!" : "GELACHT!", buzzed: "WEITER", over: "NEUES SPIEL" }[s.phase]);
     this._el.players.forEach(({ box, row, faces, button, name }, i) => {
       const n = s.lives[i];
       box.className = `player${n ? "" : " out"}`;
