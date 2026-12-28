@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 15;
+const VERSION = 16;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -26,19 +26,17 @@ const STYLE = `
   .bar { height: 8px; border-radius: 4px; background: #341b57; overflow: hidden; }
   .fill { height: 100%; width: 100%; background: #35d0ba; }
   .status { min-height: 2.8em; margin: 14px 0 8px; line-height: 1.4; display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
-  .buzzer { width: min(62vw, 210px); aspect-ratio: 1; border-radius: 50%; background: #35d0ba; color: #10302c; font-size: 1.35rem; font-weight: 800; box-shadow: 0 12px 0 #1b8576; margin: 20px 0 42px; user-select: none; -webkit-user-select: none; }
-  .buzzer:active { transform: translateY(9px); box-shadow: 0 3px 0 #1b8576; }
+  /* Roter Buzzer mit Metallring wie im Logo */
+  .buzzer { width: min(62vw, 210px); aspect-ratio: 1; border-radius: 50%; padding: 0 12px; margin: 20px 0 42px; font-size: 1.45rem; line-height: 1.15; font-weight: 800; user-select: none; -webkit-user-select: none;
+    color: #fff; text-shadow: 0 2px 3px rgb(90 0 15 / .6);
+    background: radial-gradient(circle at 38% 24%, #ff7a6e 0, #e3202f 46%, #b50f25 100%);
+    box-shadow: inset 0 -11px 0 #860a1b, 0 0 0 9px #d5cce2, 0 0 0 20px #3b2f4c, 0 10px 0 20px #17101f; }
+  /* Gedrückt, im Countdown bleibt er unten */
+  .buzzer:active, .countdown .buzzer { transform: scale(.96); background: radial-gradient(circle at 38% 24%, #f0594e 0, #c91829 46%, #9c0c1f 100%);
+    box-shadow: inset 0 -2px 0 #860a1b, 0 0 0 13px #d5cce2, 0 0 0 24px #3b2f4c, 0 10px 0 24px #17101f; }
   .countdown .buzzer { font-size: 6rem; line-height: 1; font-variant-numeric: tabular-nums; cursor: default; }
   .last .time { color: #ffb86b; }
   .last .fill { background: #ffb86b; }
-  /* Timer läuft: roter Buzzer mit Metallring wie im Logo */
-  .running .buzzer { color: #fff; text-shadow: 0 2px 3px rgb(90 0 15 / .6);
-    background: radial-gradient(circle at 38% 24%, #ff7a6e 0, #e3202f 46%, #b50f25 100%);
-    box-shadow: inset 0 -11px 0 #860a1b, 0 0 0 9px #d5cce2, 0 0 0 20px #3b2f4c, 0 10px 0 20px #17101f; }
-  .running .buzzer:active { transform: scale(.96); background: radial-gradient(circle at 38% 24%, #f0594e 0, #c91829 46%, #9c0c1f 100%);
-    box-shadow: inset 0 -2px 0 #860a1b, 0 0 0 13px #d5cce2, 0 0 0 24px #3b2f4c, 0 10px 0 24px #17101f; }
-  .buzzed .buzzer { background: #ffb86b; color: #3a2105; box-shadow: 0 12px 0 #b87429; }
-  .buzzed .buzzer:active { box-shadow: 0 3px 0 #b87429; }
   .gong { display: block; position: relative; width: min(62vw, 210px); min-height: 52px; margin: 0 auto 18px; border-radius: 26px; background: #f2cf63; color: #3a2c05; font-weight: 800; box-shadow: 0 5px 0 #a88a2c; }
   .gong i { position: absolute; inset: 0; border: 4px solid #f2cf63; border-radius: inherit; opacity: 0; pointer-events: none; }
   .gong:active { transform: translateY(4px); box-shadow: 0 1px 0 #a88a2c; }
@@ -50,9 +48,21 @@ const STYLE = `
   /* Als ganze Seite (Web-App): Hintergrund füllt den Bildschirm. */
   .page { overflow: visible; }
   .page .bg { position: fixed; }
-  .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
-  .player { background: #341b57; border-radius: 12px; padding: 10px; min-height: 56px; }
+  .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .player { background: #341b57; border-radius: 14px; padding: 12px 10px 14px; }
   .player b { display: block; overflow-wrap: anywhere; }
+  .player.out b { text-decoration: line-through; color: #e0d5f0; }
+  .hearts { display: flex; justify-content: center; gap: 6px; height: 28px; margin: 6px 0 10px; }
+  .heart { position: relative; width: 28px; height: 28px; }
+  .heart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .heart .empty { fill: none; stroke: #a58cc7; stroke-width: 2; }
+  .heart .full { fill: #ff5a66; }
+  .heart.lost .full { opacity: 0; }
+  .strike { position: relative; width: 100%; min-height: 46px; padding: 0 8px; border-radius: 12px; background: #ffb86b; color: #3a2105; font-weight: 700; box-shadow: 0 5px 0 #b87429; }
+  .strike:active { transform: translateY(4px); box-shadow: 0 1px 0 #b87429; }
+  .out .strike { background: #5b4180; color: #f6f0ff; box-shadow: 0 5px 0 #21103a; }
+  .out .strike:active { box-shadow: 0 1px 0 #21103a; }
+  .strike:disabled { opacity: .45; cursor: default; }
   .awake { width: 100%; min-height: 44px; margin-top: 14px; border-radius: 12px; background: none; color: #e0d5f0; }
   .version { font-size: 0.75rem; color: #e0d5f0; }
   .awake.on { color: #7df0de; }
@@ -63,8 +73,6 @@ const STYLE = `
   .row input:focus { outline: none; border-color: #35d0ba; }
   .remove { flex: none; width: 48px; min-height: 48px; border-radius: 12px; background: #341b57; font-size: 1.3rem; }
   .add { min-height: 48px; border-radius: 12px; background: none; border: 2px dashed #b79bdb; }
-  .player.out { background: #43286b; color: #e0d5f0; }
-  .player.out b { text-decoration: line-through; }
 `;
 
 const pickSound = (...choices) => {
@@ -316,7 +324,11 @@ class LachstoppCard extends HTMLElement {
     if (s.phase === "ready" || s.phase === "countdown") return;
     const lost = s.lives[index] > 0;
     s.lives[index] = lost ? s.lives[index] - 1 : LIVES;
-    if (lost) this._playSound("life");
+    if (lost) {
+      this._playSound("life");
+      if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+      this._dropHeart(index);
+    }
     const alive = s.lives.filter((n) => n > 0).length;
     if (s.phase !== "over" && this._players.length > 1 && alive <= 1) return this._finish(1000);
     // Korrektur nach Spielende: Es sind wieder mehrere im Spiel und es ist noch Zeit übrig.
@@ -604,16 +616,46 @@ class LachstoppCard extends HTMLElement {
     }
     list.className = "players";
     this._el.players = this._players.map((name, i) => {
-      const button = document.createElement("button");
-      button.type = "button";
+      const box = document.createElement("div");
       const label = document.createElement("b");
       label.textContent = name;
-      const lives = document.createElement("span");
-      button.append(label, lives);
+      const row = document.createElement("div");
+      row.className = "hearts";
+      row.setAttribute("role", "img");
+      const shape = "M12 21C5 15 2 11.500 2 7.800A5.300 5.300 0 0 1 12 5.500A5.300 5.300 0 0 1 22 7.800C22 11.500 19 15 12 21Z";
+      const hearts = Array.from({ length: LIVES }, () => {
+        const heart = document.createElement("span");
+        heart.className = "heart";
+        heart.innerHTML = `<svg class="empty" viewBox="0 0 24 24"><path d="${shape}"/></svg><svg class="full" viewBox="0 0 24 24"><path d="${shape}"/></svg>`;
+        row.append(heart);
+        return heart;
+      });
+      const button = document.createElement("button");
+      button.type = "button";
       button.addEventListener("click", () => this._tapPlayer(i));
-      list.append(button);
-      return { button, lives };
+      box.append(label, row, button);
+      list.append(box);
+      return { box, row, hearts, button, name };
     });
+  }
+
+  // Leben gestrichen: Das Herz platzt und fällt herunter, die Karte zuckt.
+  _dropHeart(index) {
+    const { box, hearts, button } = this._el.players[index];
+    const full = hearts[this._state.lives[index]].querySelector(".full");
+    if (!full.animate) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      full.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500 });
+      return;
+    }
+    full.animate([
+      { opacity: 1, transform: "scale(1)" },
+      { opacity: 1, transform: "scale(1.9) rotate(-12deg)", offset: 0.3 },
+      { opacity: 1, transform: "scale(1.5) rotate(10deg)", offset: 0.45 },
+      { opacity: 0, transform: "translateY(75px) scale(.5) rotate(70deg)" },
+    ], { duration: 900, easing: "ease-in-out" });
+    box.animate([0, -7, 7, -5, 4, -2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 450 });
+    button.animate([{ backgroundColor: "#ff5a66" }, { backgroundColor: "#ff5a66", offset: 0.5 }, {}], { duration: 700 });
   }
 
   _nameRow(name, index) {
@@ -668,7 +710,7 @@ class LachstoppCard extends HTMLElement {
     if (s.phase === "running") return "Jemand lacht? Buzzer drücken!";
     if (s.phase === "buzzed") {
       return this._players.length
-        ? "Erwischt! Tippe an, wer gelacht hat. Weiter geht es mit dem Buzzer."
+        ? "Erwischt! Streiche ein Leben, dann geht es mit dem Buzzer weiter."
         : "Erwischt! Weiter geht es mit dem Buzzer.";
     }
     const best = Math.max(0, ...s.lives);
@@ -736,10 +778,16 @@ class LachstoppCard extends HTMLElement {
     this._setText(this._el.status, this._statusText());
     this._setText(this._el.reset, this._confirming ? "Wirklich?" : s.phase === "countdown" ? "Abbrechen" : "Neu");
     this._setText(this._el.buzzer, { ready: "START", countdown: s.startAt ? String(this._countdownLeft()) : "", running: "GELACHT!", buzzed: "WEITER", over: "NEUES SPIEL" }[s.phase]);
-    this._el.players.forEach(({ button, lives }, i) => {
+    this._el.players.forEach(({ box, row, hearts, button, name }, i) => {
       const n = s.lives[i];
-      button.className = `player${n ? "" : " out"}`;
-      this._setText(lives, n === 0 ? "Raus" : n === 1 ? "1 Leben" : `${n} Leben`);
+      box.className = `player${n ? "" : " out"}`;
+      hearts.forEach((heart, k) => heart.classList.toggle("lost", k >= n));
+      row.setAttribute("aria-label", n === 1 ? "1 Leben" : `${n} Leben`);
+      button.className = "strike";
+      button.disabled = s.phase === "countdown";
+      const text = n ? "Leben streichen" : "Zurückholen";
+      this._setText(button, text);
+      button.setAttribute("aria-label", `${name}: ${text}`);
     });
   }
 }
