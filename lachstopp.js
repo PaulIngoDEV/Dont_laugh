@@ -1,0 +1,652 @@
+/* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
+
+const VERSION = 12;
+const LIVES = 2;
+
+// Standard-Sounds. Groß- und Kleinschreibung muss zur Datei in /config/www/ passen.
+// Sie gelten, wenn in der Karte nichts anderes gewählt ist. "builtin" = eingebauter Ton.
+const SOUNDS = {
+  start: "/local/lol_start.mp3", // läuft ab Beginn des Countdowns, bei START und WEITER
+  stop: "/local/Ente.mp3",
+  end: "/local/ende.mp3",
+};
+
+const STYLE = `
+  :host { display: block; }
+  ha-card { display: block; overflow: hidden; background: #2b1b3d; color: #f6f0ff; padding: 18px; text-align: center; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  h2 { margin: 0; font-size: 1.15rem; font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .reset { background: #46305f; border-radius: 10px; padding: 0 14px; min-height: 44px; flex: none; }
+  .time { font-size: clamp(3.4rem, 20vw, 5.5rem); font-weight: 800; line-height: 1; margin: 18px 0 10px; font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; border-radius: 4px; background: #46305f; overflow: hidden; }
+  .fill { height: 100%; width: 100%; background: #35d0ba; }
+  .status { min-height: 2.8em; margin: 14px 0 8px; line-height: 1.4; display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
+  .buzzer { width: min(62vw, 210px); aspect-ratio: 1; border-radius: 50%; background: #35d0ba; color: #10302c; font-size: 1.35rem; font-weight: 800; box-shadow: 0 12px 0 #1b8576; margin: 4px 0 26px; user-select: none; -webkit-user-select: none; }
+  .buzzer:active { transform: translateY(9px); box-shadow: 0 3px 0 #1b8576; }
+  .countdown .buzzer { font-size: 6rem; line-height: 1; font-variant-numeric: tabular-nums; cursor: default; }
+  .last .time { color: #ffb86b; }
+  .last .fill { background: #ffb86b; }
+  .buzzed .buzzer { background: #ffb86b; color: #3a2105; box-shadow: 0 12px 0 #b87429; }
+  .buzzed .buzzer:active { box-shadow: 0 3px 0 #b87429; }
+  .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
+  .player { background: #46305f; border-radius: 12px; padding: 10px; min-height: 56px; }
+  .player b { display: block; overflow-wrap: anywhere; }
+  .awake { width: 100%; min-height: 44px; margin-top: 14px; border-radius: 12px; background: none; color: #bcaed0; }
+  .version { font-size: 0.75rem; color: #bcaed0; }
+  .awake.on { color: #35d0ba; }
+  .edit { display: grid; gap: 8px; }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; min-width: 0; box-sizing: border-box; min-height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: inherit; background: #46305f; border: 2px solid transparent; border-radius: 12px; }
+  .row input::placeholder { color: #bcaed0; }
+  .row input:focus { outline: none; border-color: #35d0ba; }
+  .remove { flex: none; width: 48px; min-height: 48px; border-radius: 12px; background: #46305f; font-size: 1.3rem; }
+  .add { min-height: 48px; border-radius: 12px; background: none; border: 2px dashed #7d649b; }
+  .player.out { background: #38274b; color: #bcaed0; }
+  .player.out b { text-decoration: line-through; }
+`;
+
+const pickSound = (...choices) => {
+  const choice = choices.find((c) => c !== undefined && c !== null);
+  return choice === "builtin" ? "" : choice;
+};
+
+// Auswahlliste im Karten-Editor, eigene Pfade lassen sich dort auch eintippen.
+const soundField = (name, file) => ({
+  name,
+  selector: {
+    select: {
+      mode: "dropdown",
+      custom_value: true,
+      options: [
+        { value: file, label: file.split("/").pop() },
+        { value: "builtin", label: "Eingebauter Ton" },
+      ],
+    },
+  },
+});
+
+class LachstoppCard extends HTMLElement {
+  static getStubConfig() {
+    return {
+      title: "Lachstopp",
+      minutes: 20,
+      sound_start: SOUNDS.start,
+      sound_stop: SOUNDS.stop,
+      sound_end: SOUNDS.end,
+    };
+  }
+
+  static getConfigForm() {
+    const labels = {
+      title: "Titel",
+      minutes: "Spielzeit (Minuten)",
+      countdown: "Countdown vor Start und Weiter (Sekunden, 0 = aus)",
+      players: "Spieler (Vorgabe, in der Karte änderbar)",
+      sound_start: "Sound für Start/Weiter",
+      countdown_beeps: "Pieptöne im Countdown",
+      sound_stop: "Sound für Stopp",
+      sound_end: "Sound für das Spielende",
+      media_player: "Lautsprecher (nur mit eigenen Sounds)",
+      keep_awake: "Display anlassen (Vorgabe, in der Karte umschaltbar)",
+      pause_on_buzz: "Timer beim Buzzern anhalten",
+    };
+    return {
+      schema: [
+        { name: "title", selector: { text: {} } },
+        { name: "minutes", selector: { number: { min: 1, max: 120, mode: "box" } } },
+        { name: "countdown", default: 5, selector: { number: { min: 0, max: 60, mode: "box" } } },
+        { name: "players", selector: { text: { multiple: true } } },
+        soundField("sound_start", SOUNDS.start),
+        { name: "countdown_beeps", selector: { boolean: {} } },
+        soundField("sound_stop", SOUNDS.stop),
+        soundField("sound_end", SOUNDS.end),
+        { name: "media_player", selector: { entity: { domain: "media_player" } } },
+        { name: "keep_awake", default: true, selector: { boolean: {} } },
+        { name: "pause_on_buzz", default: true, selector: { boolean: {} } },
+      ],
+      computeLabel: (field) => labels[field.name] || field.name,
+      computeHelper: (field) => (/^sound_/.test(field.name)
+        ? "Auswählen oder eigenen Pfad eintippen, z. B. /local/hupe.mp3" : undefined),
+    };
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+  }
+
+  setConfig(config) {
+    const minutes = config.minutes === undefined ? 20 : Number(config.minutes);
+    if (!(minutes > 0)) throw new Error("minutes muss größer als 0 sein");
+    const countdown = config.countdown === undefined ? 5 : Number(config.countdown);
+    if (!(countdown >= 0)) throw new Error("countdown darf nicht negativ sein");
+    if (config.players && !Array.isArray(config.players)) throw new Error("players muss eine Liste sein");
+    this._config = { title: "Lachstopp", pause_on_buzz: true, ...config, minutes, countdown };
+    this._defaults = (config.players || []).map(String).filter((name) => name.trim());
+    this._defaultsKey = JSON.stringify(this._defaults);
+    this._duration = minutes * 60000;
+    this._key = `lachstopp:${this._config.title}`;
+    // Pieptöne würden einen eigenen Startsound stören, deshalb dann nur auf Wunsch.
+    this._beeps = config.countdown_beeps === undefined ? !pickSound(config.sound_start, SOUNDS.start) : !!config.countdown_beeps;
+    this._sounds = {
+      start: pickSound(config.sound_start, SOUNDS.start),
+      stop: pickSound(config.sound_stop, config.sound_url, SOUNDS.stop), // sound_url: Name aus älteren Versionen
+      end: pickSound(config.sound_end, SOUNDS.end),
+    };
+    Object.values(this._audio || {}).forEach((audio) => audio.pause());
+    this._audio = {};
+    this._state = this._load() || this._fresh();
+    this._awake = config.keep_awake !== false;
+    try {
+      const saved = localStorage.getItem(`${this._key}:display`);
+      if (saved !== null) this._awake = saved === "1";
+    } catch (e) {
+      /* Dann gilt die Konfiguration. */
+    }
+    this._build();
+    this._update();
+    this._syncWakeLock();
+  }
+
+  connectedCallback() {
+    clearInterval(this._interval);
+    this._interval = setInterval(() => this._tick(), 100);
+    // Das System hebt die Sperre beim Wegwechseln auf, danach neu anfordern.
+    this._onVisible = this._onVisible || (() => this._syncWakeLock());
+    document.addEventListener("visibilitychange", this._onVisible);
+    this._syncWakeLock();
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._interval);
+    document.removeEventListener("visibilitychange", this._onVisible);
+    this._syncWakeLock();
+    clearTimeout(this._confirmTimer);
+    this._confirming = false;
+  }
+
+  getCardSize() {
+    return 9;
+  }
+
+  // --- Spielstand ---
+
+  get _players() {
+    return this._state.names;
+  }
+
+  _fresh(names = this._defaults) {
+    const list = names.length ? [...names] : ["", "", ""];
+    return {
+      phase: "ready", // ready | countdown | running | buzzed | over
+      remaining: this._duration,
+      endAt: null,
+      startAt: null, // Ende des Countdowns
+      duration: this._duration,
+      defaults: this._defaultsKey,
+      names: list, // Vor dem Start bearbeitbar, leere Felder zählen nicht mit.
+      lives: list.map(() => LIVES),
+    };
+  }
+
+  _load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this._key));
+      const fits = saved && saved.duration === this._duration &&
+        saved.defaults === this._defaultsKey && Array.isArray(saved.names) &&
+        Array.isArray(saved.lives) && saved.lives.length === saved.names.length;
+      return fits ? saved : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  _save() {
+    try {
+      localStorage.setItem(this._key, JSON.stringify(this._state));
+    } catch (e) {
+      /* Ohne Speicher läuft das Spiel trotzdem. */
+    }
+  }
+
+  _remaining() {
+    const s = this._state;
+    return s.endAt ? Math.max(0, s.endAt - Date.now()) : s.remaining;
+  }
+
+  _tick() {
+    if (!this._state) return;
+    if (this._state.endAt && this._remaining() <= 0) {
+      this._finish();
+    } else if (this._state.phase === "countdown") {
+      this._tickCountdown();
+    } else if (this._state.endAt) {
+      this._update();
+    }
+  }
+
+  _countdownLeft() {
+    return Math.max(1, Math.ceil((this._state.startAt - Date.now()) / 1000));
+  }
+
+  _tickCountdown() {
+    const s = this._state;
+    if (Date.now() >= s.startAt) {
+      if (!s.endAt) s.endAt = s.startAt + s.remaining;
+      s.startAt = null;
+      s.phase = "running";
+      if (this._config.countdown > 0 && this._beeps) this._tone("triangle", 988, 988, 0, 0.5, 0.45);
+      if (navigator.vibrate) navigator.vibrate(200);
+      this._save();
+    } else if (this._countdownLeft() !== this._lastCount) {
+      this._lastCount = this._countdownLeft();
+      if (this._beeps) this._tone("sine", 660, 660, 0, 0.1, 0.35);
+    }
+    this._update();
+  }
+
+  _begin() {
+    const s = this._state;
+    s.resuming = s.phase === "buzzed";
+    if (!s.resuming) {
+      s.names = s.names.map((name) => name.trim()).filter(Boolean);
+      s.lives = s.names.map(() => LIVES);
+    }
+    s.phase = "countdown";
+    s.startAt = Date.now() + this._config.countdown * 1000;
+    // Der Startsound läuft schon zum Countdown, der erste Piepton entfällt dafür.
+    this._lastCount = this._countdownLeft();
+    this._playSound("start");
+    this._unlockSound("end");
+    this._save();
+    if (!s.resuming) this._renderPlayers();
+    this._tickCountdown();
+  }
+
+  _press() {
+    const s = this._state;
+    if (s.endAt && this._remaining() <= 0) return this._finish();
+    if (s.phase === "over") return this._reset();
+    if (s.phase === "countdown") return; // Doppeltes Drücken ignorieren
+    if (s.phase !== "running") return this._begin();
+    if (navigator.vibrate) navigator.vibrate(120);
+    this._playSound("stop");
+    this._flashRed();
+    s.phase = "buzzed";
+    if (this._config.pause_on_buzz) {
+      s.remaining = this._remaining();
+      s.endAt = null;
+    }
+    this._save();
+    this._update();
+  }
+
+  _tapPlayer(index) {
+    const s = this._state;
+    if (s.phase === "ready" || s.phase === "countdown") return;
+    s.lives[index] = s.lives[index] > 0 ? s.lives[index] - 1 : LIVES;
+    const alive = s.lives.filter((n) => n > 0).length;
+    if (s.phase !== "over" && this._players.length > 1 && alive <= 1) return this._finish();
+    // Korrektur nach Spielende: Es sind wieder mehrere im Spiel und es ist noch Zeit übrig.
+    if (s.phase === "over" && alive > 1 && s.remaining > 0) s.phase = "buzzed";
+    this._save();
+    this._update();
+  }
+
+  _finish() {
+    const s = this._state;
+    s.remaining = this._remaining();
+    s.endAt = null;
+    s.startAt = null;
+    s.phase = "over";
+    this._playSound("end");
+    if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 600]);
+    this._save();
+    this._update();
+  }
+
+  _askReset() {
+    if (this._state.phase === "ready") return;
+    if (this._state.phase === "countdown" && this._state.resuming) {
+      // Nur das Weiterspielen abbrechen, nicht das ganze Spiel.
+      this._stopSounds();
+      this._state.phase = "buzzed";
+      this._state.startAt = null;
+      this._save();
+      return this._update();
+    }
+    if (["over", "countdown"].includes(this._state.phase) || this._confirming) return this._reset();
+    this._confirming = true;
+    this._update();
+    this._confirmTimer = setTimeout(() => {
+      this._confirming = false;
+      this._update();
+    }, 3000);
+  }
+
+  _reset() {
+    if (this._state.phase === "countdown") this._stopSounds();
+    clearTimeout(this._confirmTimer);
+    this._confirming = false;
+    this._state = this._fresh(this._state.names);
+    this._save();
+    this._renderPlayers();
+    this._update();
+  }
+
+  // --- Sound ---
+
+  _context() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!this._ctx) this._ctx = new Ctx();
+    if (this._ctx.state !== "running") this._ctx.resume().catch(() => {});
+    return this._ctx;
+  }
+
+  _tone(type, from, to, start, length, volume) {
+    const ctx = this._context();
+    if (!ctx) return;
+    const t = ctx.currentTime + start;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + length);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.015);
+    gain.gain.setValueAtTime(volume, t + length * 0.7);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + length + 0.02);
+  }
+
+  // Manche Browser erlauben Ton nur direkt beim Antippen. Der Schlusssound kommt
+  // später von selbst, deshalb wird er beim Antippen einmal stumm angespielt.
+  _unlockSound(kind) {
+    const url = this._sounds[kind];
+    if (!url || this._config.media_player) return;
+    const audio = this._audio[kind] || (this._audio[kind] = new Audio(url));
+    audio.muted = true;
+    audio.play().then(() => {
+      if (audio.muted) audio.pause();
+    }).catch(() => {});
+  }
+
+  _stopSounds() {
+    Object.values(this._audio).forEach((audio) => audio.pause());
+    const entity = this._config.media_player;
+    if (entity && this._hass && this._sounds.start) {
+      Promise.resolve(this._hass.callService("media_player", "media_stop", { entity_id: entity })).catch(() => {});
+    }
+  }
+
+  _playSound(kind) {
+    this._context(); // Schaltet den Schlusston beim ersten Antippen frei.
+    Object.values(this._audio).forEach((audio) => audio.pause());
+    const url = this._sounds[kind];
+    const entity = this._config.media_player;
+    if (!url) return this._synth(kind);
+    if (entity && this._hass) {
+      Promise.resolve(this._hass.callService("media_player", "play_media", {
+        entity_id: entity,
+        media_content_id: new URL(url, location.origin).href,
+        media_content_type: "music",
+      })).catch(() => this._synth(kind));
+      return;
+    }
+    const audio = this._audio[kind] || (this._audio[kind] = new Audio(url));
+    audio.muted = false;
+    audio.currentTime = 0;
+    audio.play().catch((error) => {
+      // AbortError: Der andere Sound hat diesen abgelöst, kein Ersatzton nötig.
+      if (error.name !== "AbortError") this._synth(kind);
+    });
+  }
+
+  _synth(kind) {
+    if (kind === "start") {
+      // Kurz, kurz, lang und aufsteigend
+      this._tone("triangle", 440, 440, 0, 0.12, 0.4);
+      this._tone("triangle", 587, 587, 0.15, 0.12, 0.4);
+      this._tone("triangle", 880, 880, 0.3, 0.4, 0.4);
+    } else if (kind === "end") {
+      // Drei Schläge abwärts, dann ein langer Schlussakkord
+      [523, 415, 330].forEach((f, i) => this._tone("triangle", f, f * 0.98, i * 0.35, 0.32, 0.4));
+      [131, 262, 330, 392].forEach((f) => this._tone("triangle", f, f * 0.99, 1.1, 1.8, 0.2));
+    } else {
+      // Tief und schnarrend
+      this._tone("sawtooth", 196, 165, 0, 0.6, 0.22);
+      this._tone("square", 147, 123, 0, 0.6, 0.14);
+    }
+  }
+
+  // --- Display wach halten, solange die Karte sichtbar ist ---
+
+  async _syncWakeLock() {
+    const wanted = () => this._awake && this.isConnected && document.visibilityState === "visible";
+    if (!wanted()) {
+      const lock = this._wakeLock;
+      this._wakeLock = null;
+      if (lock) lock.release().catch(() => {});
+    } else if (navigator.wakeLock && !this._wakeLock && !this._lockPending) {
+      this._lockPending = true;
+      try {
+        const lock = await navigator.wakeLock.request("screen");
+        if (wanted()) {
+          this._wakeLock = lock;
+          lock.addEventListener("release", () => {
+            if (this._wakeLock === lock) this._wakeLock = null;
+            this._updateAwake();
+          });
+        } else {
+          lock.release().catch(() => {});
+        }
+      } catch (e) {
+        /* Abgelehnt, z. B. im Stromsparmodus. Nächster Versuch beim Antippen. */
+      }
+      this._lockPending = false;
+    }
+    this._updateAwake();
+  }
+
+  _toggleAwake() {
+    this._awake = !this._awake;
+    try {
+      localStorage.setItem(`${this._key}:display`, this._awake ? "1" : "0");
+    } catch (e) {
+      /* Einstellung gilt dann nur bis zum Neuladen. */
+    }
+    this._syncWakeLock();
+  }
+
+  _updateAwake() {
+    if (!this._el) return;
+    const button = this._el.awake;
+    let text = "Display: automatisch aus";
+    if (this._awake) {
+      if (this._wakeLock) text = "☀ Display bleibt an";
+      else if (!navigator.wakeLock) text = window.isSecureContext ? "Display: hier nicht möglich" : "Display: braucht HTTPS";
+      else text = "Display: zum Aktivieren Karte antippen";
+    }
+    this._setText(button, text);
+    button.setAttribute("aria-pressed", String(!!this._awake));
+    button.classList.toggle("on", !!(this._awake && this._wakeLock));
+  }
+
+  // --- Anzeige ---
+
+  _build() {
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    this.shadowRoot.innerHTML = `
+      <style>${STYLE}</style>
+      <ha-card>
+        <div class="head"><h2></h2><button class="reset" type="button"></button></div>
+        <div class="time" role="timer"></div>
+        <div class="bar"><div class="fill"></div></div>
+        <div class="status" aria-live="polite"></div>
+        <button class="buzzer" type="button"></button>
+        <div class="players"></div>
+        <button class="awake" type="button"></button>
+        <div class="version">Version ${VERSION}</div>
+      </ha-card>`;
+    const $ = (sel) => this.shadowRoot.querySelector(sel);
+    this._el = {
+      card: $("ha-card"), reset: $(".reset"), time: $(".time"), fill: $(".fill"),
+      status: $(".status"), buzzer: $(".buzzer"),
+    };
+    $("h2").textContent = this._config.title;
+    this._el.awake = $(".awake");
+    this._el.awake.addEventListener("click", () => this._toggleAwake());
+    this._el.card.addEventListener("click", (event) => {
+      if (event.target !== this._el.awake && this._awake && !this._wakeLock) this._syncWakeLock();
+    });
+    this._el.reset.addEventListener("click", () => this._askReset());
+    this._el.buzzer.addEventListener("click", () => this._press());
+    this._el.list = $(".players");
+    this._renderPlayers();
+  }
+
+  _renderPlayers() {
+    const list = this._el.list;
+    list.replaceChildren();
+    this._el.players = [];
+    if (this._state.phase === "ready") {
+      list.className = "edit";
+      this._players.forEach((name, i) => list.append(this._nameRow(name, i)));
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "add";
+      add.textContent = "+ Spieler hinzufügen";
+      add.addEventListener("click", () => this._addPlayer());
+      list.append(add);
+      return;
+    }
+    list.className = "players";
+    this._el.players = this._players.map((name, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      const label = document.createElement("b");
+      label.textContent = name;
+      const lives = document.createElement("span");
+      button.append(label, lives);
+      button.addEventListener("click", () => this._tapPlayer(i));
+      list.append(button);
+      return { button, lives };
+    });
+  }
+
+  _nameRow(name, index) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.maxLength = 24;
+    input.autocomplete = "off";
+    input.placeholder = `Name ${index + 1}`;
+    input.setAttribute("aria-label", `Name von Spieler ${index + 1}`);
+    input.value = name;
+    input.addEventListener("input", () => {
+      this._state.names[index] = input.value;
+      this._save();
+    });
+    input.addEventListener("keydown", (event) => {
+      event.stopPropagation(); // Sonst reagieren Tastenkürzel von Home Assistant.
+      if (event.key !== "Enter" || event.isComposing) return;
+      const next = this._el.list.querySelectorAll("input")[index + 1];
+      if (next) next.focus();
+      else if (input.value.trim()) this._addPlayer();
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "remove";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `Spieler ${index + 1} entfernen`);
+    remove.addEventListener("click", () => {
+      this._state.names.splice(index, 1);
+      this._state.lives.splice(index, 1);
+      this._save();
+      this._renderPlayers();
+    });
+    row.append(input, remove);
+    return row;
+  }
+
+  _addPlayer() {
+    this._state.names.push("");
+    this._state.lives.push(LIVES);
+    this._save();
+    this._renderPlayers();
+    const inputs = this._el.list.querySelectorAll("input");
+    inputs[inputs.length - 1].focus();
+  }
+
+  _statusText() {
+    const s = this._state;
+    if (s.phase === "ready") return "Namen eintragen und Buzzer drücken. Dann gilt: nicht lachen!";
+    if (s.phase === "countdown") return s.resuming ? "Gleich geht es weiter …" : "Macht euch bereit …";
+    if (s.phase === "running") return "Jemand lacht? Buzzer drücken!";
+    if (s.phase === "buzzed") {
+      return this._players.length
+        ? "Erwischt! Tippe an, wer gelacht hat. Weiter geht es mit dem Buzzer."
+        : "Erwischt! Weiter geht es mit dem Buzzer.";
+    }
+    const best = Math.max(0, ...s.lives);
+    const winners = this._players.filter((_, i) => best > 0 && s.lives[i] === best);
+    const intro = s.remaining > 0 ? "Spiel vorbei!" : "Zeit abgelaufen!";
+    if (!winners.length) return intro;
+    return `${intro} ${winners.length > 1 ? "Es gewinnen" : "Es gewinnt"}: ${winners.join(", ")}`;
+  }
+
+  // Rot blinken (flash_seconds) in langsamen Pulsen, damit es kein Flackern wird.
+  _flashRed() {
+    if (this._flash) this._flash.cancel();
+    const card = this._el.card;
+    const seconds = Number(this._config.flash_seconds ?? 3);
+    if (!card.animate || !(seconds > 0)) return;
+    const red = "#c8102e";
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this._flash = calm
+      ? card.animate([{ backgroundColor: red }, { backgroundColor: red }], { duration: seconds * 1000 })
+      : card.animate([{ backgroundColor: "#2b1b3d" }, { backgroundColor: red, offset: 0.25 },
+        { backgroundColor: red, offset: 0.6 }, { backgroundColor: "#2b1b3d" }], { duration: 750, iterations: Math.max(1, Math.round(seconds / 0.75)) });
+  }
+
+  _setText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  _update() {
+    if (!this._el) return;
+    const s = this._state;
+    if (this._flash && s.phase !== "buzzed") {
+      this._flash.cancel();
+      this._flash = null;
+    }
+    const left = this._remaining();
+    const seconds = Math.ceil(left / 1000);
+    const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
+    const ss = String(seconds % 60).padStart(2, "0");
+    this._setText(this._el.time, `${mm}:${ss}`);
+    this._el.fill.style.width = `${(left / this._duration) * 100}%`;
+    this._el.card.className = `${s.phase}${left <= 60000 && s.phase !== "ready" ? " last" : ""}`;
+    this._setText(this._el.status, this._statusText());
+    this._setText(this._el.reset, this._confirming ? "Wirklich?" : s.phase === "countdown" ? "Abbrechen" : "Neu");
+    this._setText(this._el.buzzer, { ready: "START", countdown: s.startAt ? String(this._countdownLeft()) : "", running: "GELACHT!", buzzed: "WEITER", over: "NEUES SPIEL" }[s.phase]);
+    this._el.players.forEach(({ button, lives }, i) => {
+      const n = s.lives[i];
+      button.className = `player${n ? "" : " out"}`;
+      this._setText(lives, n === 0 ? "Raus" : n === 1 ? "1 Leben" : `${n} Leben`);
+    });
+  }
+}
+
+if (!customElements.get("lachstopp-card")) customElements.define("lachstopp-card", LachstoppCard);
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "lachstopp-card",
+  name: "Lachstopp",
+  description: "20-Minuten-Timer mit Buzzer und Leben-Zähler",
+});

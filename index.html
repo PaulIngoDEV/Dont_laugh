@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#2b1b3d">
+<meta name="apple-mobile-web-app-title" content="Lachstopp">
+<title>Lachstopp</title>
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: #2b1b3d; color: #f6f0ff; font: 16px/1.4 system-ui, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  main { max-width: 520px; margin: 0 auto; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; border-radius: 12px; min-height: 48px; padding: 0 16px; background: #46305f; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  #open { display: block; margin: 0 auto 20px; }
+  dialog { width: min(480px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; border: 0; border-radius: 18px; padding: 20px; background: #38274b; color: inherit; }
+  dialog::backdrop { background: rgb(0 0 0 / .6); }
+  h2 { margin: 0 0 14px; font-size: 1.25rem; }
+  h3 { margin: 22px 0 4px; font-size: 1rem; }
+  p { margin: 4px 0 12px; color: #d3c6e4; font-size: .9rem; }
+  .num { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; }
+  .num input { width: 90px; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: #2b1b3d; text-align: right; }
+  .num input:disabled { opacity: .5; }
+  .sound { padding: 12px 0; border-top: 1px solid #5a4376; }
+  .name { color: #d3c6e4; font-size: .9rem; overflow-wrap: anywhere; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .done { width: 100%; margin-top: 16px; background: #35d0ba; color: #10302c; font-weight: 700; }
+  #note:empty { display: none; }
+  #note { color: #ffb86b; }
+</style>
+</head>
+<body>
+<main>
+  <div id="game"></div>
+  <button id="open" type="button">Einstellungen</button>
+</main>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">Einstellungen</h2>
+  <label class="num">Spielzeit (Minuten) <input id="minutes" type="number" inputmode="numeric" min="1" max="120"></label>
+  <label class="num">Countdown (Sekunden) <input id="countdown" type="number" inputmode="numeric" min="0" max="60"></label>
+  <label class="num">Rot blinken (Sekunden) <input id="flash" type="number" inputmode="numeric" min="0" max="30"></label>
+  <h3>Sounds</h3>
+  <p>Eigene Dateien bleiben nur auf diesem Gerät und werden nicht hochgeladen.</p>
+  <div id="sounds"></div>
+  <p id="note" role="status"></p>
+  <button id="done" class="done" type="button">Fertig</button>
+</dialog>
+
+<script src="lachstopp.js"></script>
+<script>
+const KINDS = { start: "Start und Weiter", stop: "Stopp (jemand lacht)", end: "Spielende" };
+const LIMITS = { minutes: [1, 120], countdown: [0, 60], flash: [0, 30] };
+const options = { minutes: 20, countdown: 5, flash: 6 };
+const files = {}; // je Sound: { name, url }
+const $ = (id) => document.getElementById(id);
+const card = document.createElement("lachstopp-card");
+let preview = null;
+
+try { Object.assign(options, JSON.parse(localStorage.getItem("lachstopp-app"))); } catch (e) { /* Standardwerte */ }
+
+// --- Sounddateien im Gerätespeicher ---
+function store(mode, action) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("lachstopp", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("sounds");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction("sounds", mode);
+      const request = action(tx.objectStore("sounds"));
+      tx.oncomplete = () => { open.result.close(); resolve(request.result); };
+      tx.onerror = tx.onabort = () => { open.result.close(); reject(tx.error); };
+    };
+  });
+}
+
+function useFile(kind, entry) {
+  if (files[kind]) URL.revokeObjectURL(files[kind].url);
+  if (entry) files[kind] = { name: entry.name, url: URL.createObjectURL(new Blob([entry.data], { type: entry.type })) };
+  else delete files[kind];
+}
+
+function apply() {
+  const sound = (kind) => (files[kind] ? files[kind].url : "builtin");
+  card.setConfig({
+    type: "custom:lachstopp-card", title: "Lachstopp",
+    minutes: options.minutes, countdown: options.countdown, flash_seconds: options.flash,
+    sound_start: sound("start"), sound_stop: sound("stop"), sound_end: sound("end"),
+  });
+}
+
+function stopPreview() {
+  if (preview) preview.pause();
+  preview = null;
+}
+
+function drawSounds() {
+  $("sounds").replaceChildren(...Object.entries(KINDS).map(([kind, label]) => {
+    const box = document.createElement("div");
+    box.className = "sound";
+    const title = document.createElement("strong");
+    title.textContent = label;
+    const name = document.createElement("div");
+    name.className = "name";
+    name.textContent = files[kind] ? files[kind].name : "Eingebauter Ton";
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const add = (text, action) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.setAttribute("aria-label", `${label}: ${text}`);
+      button.addEventListener("click", action);
+      actions.append(button);
+    };
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "audio/*,.mp3,.m4a,.wav,.ogg";
+    input.hidden = true;
+    input.addEventListener("change", () => input.files[0] && choose(kind, input.files[0]));
+    add("Datei wählen", () => input.click());
+    add("Anhören", () => {
+      stopPreview();
+      if (!files[kind]) return card._synth(kind);
+      preview = new Audio(files[kind].url);
+      preview.play().catch(() => { $("note").textContent = "Diese Datei kann das Gerät nicht abspielen. Am sichersten ist MP3."; });
+    });
+    if (files[kind]) add("Zurücksetzen", () => choose(kind, null));
+    box.append(title, name, actions, input);
+    return box;
+  }));
+}
+
+async function choose(kind, file) {
+  stopPreview();
+  $("note").textContent = "";
+  try {
+    const entry = file && { name: file.name, type: file.type || "audio/mpeg", data: await file.arrayBuffer() };
+    useFile(kind, entry);
+    drawSounds();
+    await store("readwrite", (s) => (entry ? s.put(entry, kind) : s.delete(kind)));
+    if (entry && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  } catch (e) {
+    $("note").textContent = "Speichern hat nicht geklappt. Der Sound gilt nur, bis du die App schließt.";
+  }
+}
+
+$("open").addEventListener("click", () => {
+  $("note").textContent = "";
+  for (const id in LIMITS) $(id).value = options[id];
+  const playing = card._state.phase !== "ready";
+  $("minutes").disabled = playing; // Eine andere Spielzeit würde das laufende Spiel beenden.
+  drawSounds();
+  $("settings").showModal();
+});
+$("done").addEventListener("click", () => $("settings").close());
+$("settings").addEventListener("close", () => {
+  stopPreview();
+  for (const [id, [min, max]] of Object.entries(LIMITS)) {
+    const value = Math.round($(id).valueAsNumber);
+    if (Number.isFinite(value)) options[id] = Math.min(max, Math.max(min, value));
+  }
+  try { localStorage.setItem("lachstopp-app", JSON.stringify(options)); } catch (e) { /* gilt bis zum Neuladen */ }
+  apply();
+});
+
+(async () => {
+  try {
+    for (const kind in KINDS) {
+      const entry = await store("readonly", (s) => s.get(kind));
+      if (entry) useFile(kind, entry);
+    }
+  } catch (e) { /* dann eben eingebaute Töne */ }
+  apply();
+  $("game").append(card);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
+</script>
+</body>
+</html>
