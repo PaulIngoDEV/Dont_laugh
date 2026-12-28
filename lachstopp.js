@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 24;
+const VERSION = 25;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -102,10 +102,18 @@ const STYLE = `
   .boom .wave { width: min(72vw, 46vh); aspect-ratio: 1; translate: -50% -50%; border: 10px solid #ff5a66; border-radius: 50%; box-sizing: border-box; }
   .boom .bit { width: 22px; height: 22px; margin: -11px; border-radius: 5px; }
   .boom p { position: absolute; z-index: 1; left: 16px; right: 16px; top: calc(42% + min(40vw, 26vh)); margin: 0; font-size: clamp(1.7rem, 8vw, 3rem); line-height: 1.15; font-weight: 800; overflow-wrap: anywhere; text-shadow: 0 3px 0 #17101f; }
-  .strike { grid-column: 1 / -1; position: relative; width: 100%; min-height: 44px; padding: 0 2px; font-size: .95rem; border-radius: 12px; background: #ffb86b; color: #3a2105; font-weight: 700; box-shadow: 0 5px 0 #b87429; }
-  .strike:active { transform: translateY(4px); box-shadow: 0 1px 0 #b87429; }
-  .strike:disabled { opacity: .45; cursor: default; transform: none; box-shadow: 0 5px 0 #b87429; }
-  .out .strike:disabled { opacity: 1; background: none; color: #e0d5f0; box-shadow: none; }
+  /* Kleiner Buzzer je Spieler, gebaut wie der große, mit stummem Smiley */
+  .strike { grid-column: 1 / -1; justify-self: center; display: grid; place-items: center; position: relative; width: 48px; height: 48px; margin: 6px; padding: 0; border-radius: 50%; font-size: .8rem; line-height: 1; font-weight: 700; user-select: none; -webkit-user-select: none;
+    background: radial-gradient(circle at 38% 24%, #ff7a6e 0, #e3202f 46%, #b50f25 100%);
+    box-shadow: inset 0 -4px 0 #860a1b, 0 0 0 3px #d5cce2, 0 0 0 7px #58476f, 0 4px 0 7px #17101f; }
+  .strike::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; } /* größere Tippfläche */
+  .strike svg { width: 32px; height: 32px; margin-top: -3px; }
+  .strike .gone { display: none; }
+  .strike:active { transform: scale(.93); background: radial-gradient(circle at 38% 24%, #f0594e 0, #c91829 46%, #9c0c1f 100%); box-shadow: inset 0 -1px 0 #860a1b, 0 0 0 4px #d5cce2, 0 0 0 8px #58476f, 0 3px 0 8px #17101f; }
+  .strike:disabled { opacity: .45; cursor: default; transform: none; }
+  .out .strike svg { display: none; }
+  .out .strike .gone { display: inline; }
+  .out .strike:disabled { opacity: 1; color: #e0d5f0; background: #4a3a63; box-shadow: inset 0 2px 0 #35274a, 0 0 0 3px #8d7fa3, 0 0 0 7px #58476f, 0 4px 0 7px #17101f; }
   /* Schalter: Display anlassen. Gestrichelt = gewünscht, aber noch nicht aktiv */
   .awake { display: flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0; background: none; font-size: .9rem; }
   .awake i { position: relative; box-sizing: border-box; width: 46px; height: 28px; border: 2px solid #b79bdb; border-radius: 14px; background: #341b57; transition: background .2s; }
@@ -141,6 +149,9 @@ const FRAME = `<svg class="frame" viewBox="0 0 220 186" aria-hidden="true"><path
 
 // Zahnrad für die Einstellungen (nur in der Web-App)
 const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="4.4">${[0, 45, 90, 135].map((turn) => `<path d="M12 1.5V6M12 18V22.5" transform="rotate(${turn} 12 12)"/>`).join("")}</g><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="4"/></svg>`;
+
+// Bild auf dem kleinen Buzzer: stummer Smiley in Weiß
+const MUTE = `<svg viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"><circle cx="16" cy="16" r="13"/><path d="M8.8 10.2L13 14.4M13 10.2L8.8 14.4M19 10.2L23.2 14.4M23.2 10.2L19 14.4"/><path d="M9.5 21H22.5M13 18.8V23.2M19 18.8V23.2" stroke-width="2.2"/></g></svg>`;
 
 // Teile der Gong-Animation: schwindelige Augen, Sterne, Schlägel
 const EYE = `<svg class="eye" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#fff"/><path d="M20 20C22 17 26 20 24 24S14 27 13 20S20 9 27 13S34 26 27 31" fill="none" stroke="#3a2c05" stroke-width="3.5" stroke-linecap="round"/></svg>`;
@@ -747,6 +758,8 @@ class LachstoppCard extends HTMLElement {
       });
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "strike";
+      button.innerHTML = `${MUTE}<span class="gone">Raus</span>`;
       button.addEventListener("click", () => this._tapPlayer(i));
       box.append(label, row, button);
       list.append(box);
@@ -896,7 +909,7 @@ class LachstoppCard extends HTMLElement {
     if (s.phase === "running") return "Jemand lacht? Buzzer drücken!";
     if (s.phase === "buzzed") {
       return this._players.length
-        ? "Erwischt! Streiche ein Leben, dann geht es mit dem Buzzer weiter."
+        ? "Erwischt! Wer hat gelacht? Kleinen Buzzer drücken, dann den großen."
         : "Erwischt! Weiter geht es mit dem Buzzer.";
     }
     const best = Math.max(0, ...s.lives);
@@ -1119,10 +1132,9 @@ class LachstoppCard extends HTMLElement {
       box.className = `player${n ? "" : " out"}`;
       faces.forEach((face, k) => face.classList.toggle("lost", k >= n));
       row.setAttribute("aria-label", n === 1 ? "1 Leben" : `${n} Leben`);
-      button.className = "strike";
       button.disabled = n === 0 || !["running", "buzzed"].includes(s.phase);
       const text = n ? "Leben streichen" : "Raus";
-      this._setText(button, text);
+      button.title = text;
       button.setAttribute("aria-label", `${name}: ${text}`);
     });
   }
