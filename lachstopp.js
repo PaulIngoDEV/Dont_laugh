@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 23;
+const VERSION = 24;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -27,7 +27,7 @@ const STYLE = `
   .gear { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 10px; background: #341b57; }
   .gear svg { width: 24px; height: 24px; }
   /* Klappanzeige: jede Ziffer besteht aus zwei Hälften, beim Wechsel klappt ein Blatt um */
-  .time { display: flex; justify-content: center; gap: .07em; font-size: clamp(2.8rem, min(19vw, 8.8vh), 5.2rem); font-weight: 800; line-height: 1; margin: 12px 0 22px; font-variant-numeric: tabular-nums; }
+  .time { position: relative; pointer-events: none; display: flex; justify-content: center; gap: .07em; font-size: clamp(2.8rem, min(19vw, 8.8vh), 5.2rem); font-weight: 800; line-height: 1; margin: 16px 0 14px; font-variant-numeric: tabular-nums; }
   .time.long { font-size: clamp(2.4rem, min(15vw, 8vh), 4.4rem); }
   .colon { width: .3em; line-height: 1.2em; }
   .digit { position: relative; width: .78em; height: 1.26em; perspective: 5em; filter: drop-shadow(0 5px 0 rgb(23 12 38 / .55)); }
@@ -39,31 +39,8 @@ const STYLE = `
   .down span { bottom: 0; }
   .leaf { visibility: hidden; }
   .digit::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 1.5px); height: 3px; background: #1d0e31; }
-  /* Zeitleiste: Ein Smiley kichert auf ihrem Ende herum */
-  .track { position: relative; }
-  .bar { height: 16px; border-radius: 8px; background: #341b57; overflow: hidden; }
-  .fill { height: 100%; width: 100%; border-radius: 8px; background: #35d0ba repeating-linear-gradient(-45deg, rgb(255 255 255 / .28) 0 10px, transparent 10px 20px) 0 0 / 28.28px 100%; }
-  .runner { position: absolute; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; pointer-events: none; }
-  .runner .hop, .runner svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .runner .empty, .buzzed .runner .full, .over .runner .full { opacity: 0; }
-  .buzzed .runner .empty, .over .runner .empty { opacity: 1; }
-  .over .runner .hop { transform: rotate(100deg); }
-  .runner b { position: absolute; left: 50%; top: -8px; z-index: 1; font-size: 1.05rem; font-weight: 800; color: #fff; text-shadow: 0 2px 0 #17101f; opacity: 0; }
-  @media (prefers-reduced-motion: no-preference) {
-    .running .fill { animation: slide 1s linear infinite; }
-    .running .hop { animation: giggle .8s ease-in-out infinite; }
-    .running .runner b { animation: haha 2.4s ease-out infinite; }
-    .running .runner b + b { animation-delay: .8s; }
-    .running .runner b + b + b { animation-delay: 1.6s; }
-    .last.running .fill { animation-duration: .4s; }
-    .last.running .hop { animation-duration: .35s; }
-    .buzzed .hop { animation: gulp .5s ease-out; }
-  }
-  @keyframes slide { to { background-position: -28.28px 0; } }
-  @keyframes giggle { 0%, 100% { transform: translateY(0) rotate(-14deg) scale(1.08, .92); } 25% { transform: translateY(-9px) rotate(0) scale(.95, 1.07); }
-    50% { transform: translateY(0) rotate(14deg) scale(1.08, .92); } 75% { transform: translateY(-9px) rotate(0) scale(.95, 1.07); } }
-  @keyframes haha { 0% { opacity: 0; transform: translate(-50%, 4px) scale(.4) rotate(-15deg); } 12% { opacity: 1; } 45% { opacity: 1; } 70% { opacity: 0; transform: translate(130%, -30px) scale(1.25) rotate(20deg); } 100% { opacity: 0; } }
-  @keyframes gulp { 0% { transform: scale(1.5); } 50% { transform: scale(.8); } 100% { transform: scale(1); } }
+  /* Lacher, die bei einem der Uhr-Späße aufsteigen */
+  .ha { position: absolute; top: 0; font-size: 1.3rem; line-height: 1; color: #fff; text-shadow: 0 2px 0 #17101f; opacity: 0; pointer-events: none; }
   .status { min-height: 2.8em; margin: 12px 0 0; line-height: 1.4; display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
   /* Roter Buzzer mit Metallring wie im Logo */
   .buzzer { width: var(--b); aspect-ratio: 1; border-radius: 50%; padding: 0 12px; margin: 20px 0 max(38px, calc(var(--b) * .66 - 44px)); font-size: calc(var(--b) * .135); line-height: 1.15; font-weight: 800; user-select: none; -webkit-user-select: none;
@@ -82,7 +59,6 @@ const STYLE = `
     box-shadow: inset 0 -2px 0 #860a1b, 0 0 0 13px #d5cce2, 0 0 0 24px #3b2f4c, 0 10px 0 24px #17101f; }
   .countdown .buzzer { font-size: calc(var(--b) * .5); line-height: 1; font-variant-numeric: tabular-nums; cursor: default; }
   .last .time { color: #ffb86b; }
-  .last .fill { background-color: #ffb86b; }
   /* Gong: Metallscheibe im Holzgestell, groß gezeichnet und klein rechts unten neben den Buzzer gesetzt */
   .stand { position: absolute; z-index: 2; right: -8px; top: calc(var(--b) * 1.66 - 115px); transform: scale(.44); transform-origin: 100% 0; width: 220px; height: 186px; }
   .stand .frame { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -298,6 +274,7 @@ class LachstoppCard extends HTMLElement {
     clearInterval(this._interval);
     clearTimeout(this._endTimer);
     this._hideBoom();
+    this._stopGag();
     document.removeEventListener("visibilitychange", this._onVisible);
     this._syncWakeLock();
     clearTimeout(this._confirmTimer);
@@ -699,8 +676,6 @@ class LachstoppCard extends HTMLElement {
         <div class="bg"></div>
         <div class="head"><h2></h2><button class="awake" type="button" role="switch" aria-label="Display anlassen"><i></i>Display</button><div class="tools"><button class="reset" type="button"></button>${this._config.page ? `<button class="gear" type="button" aria-label="Einstellungen" title="Einstellungen">${GEAR}</button>` : ""}</div></div>
         <div class="time" role="timer"></div>
-        <div class="track"><div class="bar"><div class="fill"></div></div>
-          <div class="runner" aria-hidden="true"><b>ha</b><b>ha</b><b>ha</b><div class="hop">${SILENCED}${LAUGHING}</div></div></div>
         <div class="status" aria-live="polite"></div>
         <div class="stage"><div class="rays"></div><i class="blast"></i><i class="blast"></i><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" pathLength="1"/></svg><button class="buzzer" type="button"><span class="label"></span></button>
           <div class="stand">${FRAME}<button class="gong" type="button" aria-label="Gong"><i></i><i></i><i></i>${EYE}${EYE}<span class="word" aria-hidden="true">BOOONG!</span>${STAR.repeat(8)}${MALLET}</button></div></div>
@@ -710,7 +685,7 @@ class LachstoppCard extends HTMLElement {
       </ha-card>`;
     const $ = (sel) => this.shadowRoot.querySelector(sel);
     this._el = {
-      card: $("ha-card"), reset: $(".reset"), time: $(".time"), fill: $(".fill"), runner: $(".runner"),
+      card: $("ha-card"), reset: $(".reset"), time: $(".time"), 
       label: $(".label"), ring: $(".ring circle"), bg: $(".bg"), boom: $(".boom"), status: $(".status"), buzzer: $(".buzzer"),
     };
     // Die Strahlen drehen sich, solange der Timer läuft.
@@ -1024,6 +999,79 @@ class LachstoppCard extends HTMLElement {
     el.moves[1].onfinish = () => set(down, char);
   }
 
+  // --- Späße der Uhr ---
+
+  // Kommt im laufenden Spiel in zufälligen Abständen, in der letzten Minute öfter.
+  _maybeGag(left) {
+    if (this._state.phase !== "running") {
+      this._gagAt = 0;
+      return this._stopGag();
+    }
+    const now = Date.now();
+    const pause = left <= 60000 ? 3000 + Math.random() * 4000 : 6000 + Math.random() * 14000;
+    if (!this._gagAt) this._gagAt = now + pause;
+    if (now < this._gagAt) return;
+    this._gagAt = now + pause;
+    // Nie zweimal hintereinander derselbe Spaß.
+    const names = ["shake", "jelly", "wave", "spin", "tipsy", "jump", "giggle"].filter((name) => name !== this._lastGag);
+    this._gag(names[Math.floor(Math.random() * names.length)]);
+  }
+
+  _stopGag() {
+    (this._gagMoves || []).forEach((move) => move.cancel());
+    this._gagMoves = [];
+    if (this._el) this._el.time.querySelectorAll(".ha").forEach((el) => el.remove());
+  }
+
+  _gag(name) {
+    this._stopGag();
+    const time = this._el.time;
+    if (!time.animate || this._calm()) return;
+    this._lastGag = name;
+    const run = (el, frames, options) => this._gagMoves.push(el.animate(frames, options));
+    const digits = this._digits;
+    if (name === "shake") {
+      // Rasselt wie ein Wecker
+      const frames = Array.from({ length: 25 }, (_, i) => ({ transform: i % 24 ? `translate(${i % 2 ? -5 : 5}px, ${i % 3 - 1}px) rotate(${i % 2 ? -1.5 : 1.5}deg)` : "none" }));
+      run(time, frames, { duration: 1100 });
+    } else if (name === "jelly") {
+      run(time, [[1, 1], [1.14, 0.72], [0.88, 1.2], [1.08, 0.88], [0.95, 1.07], [1.02, 0.98], [1, 1]].map(([x, y]) => ({ transform: `scale(${x}, ${y})` })), { duration: 1200, easing: "ease-in-out" });
+    } else if (name === "wave") {
+      // La Ola: eine Ziffer nach der anderen hüpft
+      digits.forEach((el, i) => run(el, [{ transform: "none" }, { transform: "translateY(-.22em) rotate(-6deg)", offset: 0.35 }, { transform: "translateY(.05em) scaleY(.9)", offset: 0.7 }, { transform: "none" }],
+        { duration: 600, delay: i * 130, iterations: 2, easing: "ease-in-out" }));
+    } else if (name === "spin") {
+      // Eine Ziffer dreht durch
+      const list = digits.filter((el) => el.halves);
+      run(list[Math.floor(Math.random() * list.length)], [{ transform: "none", easing: "ease-in" }, { transform: "rotate(-25deg)", offset: 0.18, easing: "ease-in-out" },
+        { transform: "rotate(750deg) scale(1.1)", offset: 0.8 }, { transform: "rotate(720deg)" }], { duration: 1500 });
+    } else if (name === "tipsy") {
+      // Beschwipst: jede Ziffer kippt in eine andere Richtung und fängt sich wieder
+      digits.forEach((el, i) => {
+        const tilt = (i % 2 ? 1 : -1) * (10 + Math.random() * 8);
+        run(el, [0, tilt, -tilt * 0.7, tilt * 0.8, -tilt * 0.3, 0].map((turn) => ({ transform: `rotate(${turn}deg)` })), { duration: 2200, easing: "ease-in-out" });
+      });
+    } else if (name === "jump") {
+      // Holt Schwung, springt mit Salto und landet platt
+      run(time, [{ transform: "none" }, { transform: "scale(1.1, .75) translateY(10%)", offset: 0.2, easing: "ease-out" }, { transform: "translateY(-28%) rotateX(180deg)", offset: 0.45, easing: "ease-in" },
+        { transform: "translateY(0) rotateX(360deg)", offset: 0.68 }, { transform: "scale(1.12, .8) rotateX(360deg)", offset: 0.78 }, { transform: "scale(.97, 1.06) rotateX(360deg)", offset: 0.9 }, { transform: "rotateX(360deg)" }], { duration: 1500 });
+    } else {
+      // Die Uhr lacht selbst, dazu steigen Lacher auf
+      digits.forEach((el, i) => run(el, [{ transform: "none" }, { transform: "translateY(-.09em) rotate(5deg)" }, { transform: "none" }, { transform: "translateY(-.09em) rotate(-5deg)" }, { transform: "none" }],
+        { duration: 380, delay: i * 40, iterations: 5 }));
+      for (let i = 0; i < 6; i++) {
+        const ha = document.createElement("span");
+        ha.className = "ha";
+        ha.textContent = i % 2 ? "ha" : "hi";
+        ha.setAttribute("aria-hidden", "true");
+        ha.style.left = `${8 + i * 15}%`;
+        time.append(ha);
+        run(ha, [{ opacity: 0, transform: "translateY(60%) scale(.4)" }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.6 }, { opacity: 0, transform: `translateY(-120%) rotate(${i % 2 ? 20 : -20}deg) scale(1.3)` }],
+          { duration: 1100, delay: (i * 370) % 1000, easing: "ease-out" });
+      }
+    }
+  }
+
   // Rot blinken (flash_seconds) in langsamen Pulsen, damit es kein Flackern wird.
   _flashRed() {
     if (this._flash) this._flash.cancel();
@@ -1055,9 +1103,7 @@ class LachstoppCard extends HTMLElement {
     const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
     const ss = String(seconds % 60).padStart(2, "0");
     this._showTime(`${mm}:${ss}`);
-    const share = Math.min(1, left / this._duration);
-    this._el.fill.style.width = `${share * 100}%`;
-    this._el.runner.style.left = `calc(18px + (100% - 36px) * ${share})`;
+    this._maybeGag(left);
     if (this._spin) {
       const speed = left <= 60000 ? 3 : 1; // letzte Minute schneller
       if (this._spin.playbackRate !== speed) this._spin.playbackRate = speed;
