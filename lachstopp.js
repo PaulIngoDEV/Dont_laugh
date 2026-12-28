@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 27;
+const VERSION = 28;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -24,8 +24,9 @@ const STYLE = `
   button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   .reset { background: #341b57; border-radius: 10px; padding: 0 14px; min-height: 44px; flex: none; }
   .tools { display: flex; gap: 8px; flex: none; }
-  .gear { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 10px; background: #341b57; }
-  .gear svg { width: 24px; height: 24px; }
+  .gear, .info { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 10px; background: #341b57; }
+  .gear svg, .info svg { width: 24px; height: 24px; }
+  @media (max-width: 379px) { .page .awake { font-size: 0; gap: 0; } } /* schmale Handys: nur der Schalter */
   /* Klappanzeige: jede Ziffer besteht aus zwei Hälften, beim Wechsel klappt ein Blatt um */
   .time { position: relative; pointer-events: none; display: flex; justify-content: center; gap: .07em; font-size: clamp(2.8rem, min(19vw, 8.8vh), 5.2rem); font-weight: 800; line-height: 1; margin: 16px 0 14px; font-variant-numeric: tabular-nums; }
   .time.long { font-size: clamp(2.4rem, min(15vw, 8vh), 4.4rem); }
@@ -153,6 +154,8 @@ const FRAME = `<svg class="frame" viewBox="0 0 220 186" aria-hidden="true"><path
 
 // Zahnrad für die Einstellungen (nur in der Web-App)
 const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="4.4">${[0, 45, 90, 135].map((turn) => `<path d="M12 1.5V6M12 18V22.5" transform="rotate(${turn} 12 12)"/>`).join("")}</g><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="4"/></svg>`;
+
+const INFO = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="7.4" r="1.6" fill="currentColor"/><path d="M12 11.2V17" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>`;
 
 // Bild auf dem kleinen Buzzer: stummer Smiley in Weiß
 const MUTE = `<svg class="mute" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"><circle cx="16" cy="16" r="13"/><path d="M8.8 10.2L13 14.4M13 10.2L8.8 14.4M19 10.2L23.2 14.4M23.2 10.2L19 14.4"/><path d="M9.5 21H22.5M13 18.8V23.2M19 18.8V23.2" stroke-width="2.2"/></g></svg>`;
@@ -691,7 +694,7 @@ class LachstoppCard extends HTMLElement {
       <style>${STYLE}</style>
       <ha-card>
         <div class="bg"></div>
-        <div class="head"><h2></h2><button class="awake" type="button" role="switch" aria-label="Display anlassen"><i></i>Display</button><div class="tools"><button class="reset" type="button"></button>${this._config.page ? `<button class="gear" type="button" aria-label="Einstellungen" title="Einstellungen">${GEAR}</button>` : ""}</div></div>
+        <div class="head"><h2></h2><button class="awake" type="button" role="switch" aria-label="Display anlassen"><i></i>Display</button><div class="tools"><button class="reset" type="button"></button>${this._config.page ? `<button class="info" type="button" aria-label="Info und Spielanleitung" title="Info und Spielanleitung">${INFO}</button><button class="gear" type="button" aria-label="Einstellungen" title="Einstellungen">${GEAR}</button>` : ""}</div></div>
         <div class="time" role="timer"></div>
         <div class="status" aria-live="polite"></div>
         <div class="stage"><div class="rays"></div><i class="blast"></i><i class="blast"></i><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" pathLength="1"/></svg><button class="buzzer" type="button"><span class="label"></span></button>
@@ -728,6 +731,8 @@ class LachstoppCard extends HTMLElement {
     this._el.buzzer.addEventListener("click", () => this._press());
     const gear = $(".gear");
     if (gear) gear.addEventListener("click", () => this.dispatchEvent(new CustomEvent("lachstopp-settings")));
+    const info = $(".info");
+    if (info) info.addEventListener("click", () => this.dispatchEvent(new CustomEvent("lachstopp-info")));
     this._el.list = $(".players");
     this._renderPlayers();
   }

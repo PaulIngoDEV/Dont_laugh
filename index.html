@@ -31,6 +31,10 @@
   .name { color: #d3c6e4; font-size: .9rem; overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .done { width: 100%; margin-top: 16px; background: #35d0ba; color: #10302c; font-weight: 700; }
+  #info h2 { outline: none; }
+  #info ol, #info ul { margin: 6px 0 12px; padding-left: 22px; }
+  #info li { margin: 6px 0; }
+  #info p { color: #e6dcf2; }
   #note:empty { display: none; }
   #note { color: #ffb86b; }
 </style>
@@ -50,6 +54,40 @@
   <div id="sounds"></div>
   <p id="note" role="status"></p>
   <button id="done" class="done" type="button">Fertig</button>
+</dialog>
+
+<dialog id="info" aria-labelledby="info-title">
+  <h2 id="info-title" tabindex="-1" autofocus>Spielanleitung</h2>
+  <p>Wer lacht, verliert! Bringt die anderen zum Lachen und bleibt selbst ernst.</p>
+  <ol>
+    <li>Tragt mindestens zwei Namen ein. Jede Person startet mit <strong>zwei Leben</strong>.</li>
+    <li>Drückt <strong>START</strong>. Nach dem Countdown läuft die Spielzeit (<span id="info-minutes"></span>), und niemand darf mehr lachen.</li>
+    <li>Lacht jemand, drückt sofort den großen Buzzer <strong>GELACHT!</strong> Die Zeit hält an.</li>
+    <li>Drückt den <strong>kleinen roten Buzzer</strong> bei der Person, die gelacht hat. Sie verliert ein Leben. Haben mehrere gelacht, drückt ihn bei jeder.</li>
+    <li>Mit <strong>WEITER</strong> läuft die Zeit nach dem Countdown weiter.</li>
+    <li>Wer beide Leben verloren hat, ist <strong>raus</strong>.</li>
+  </ol>
+  <p><strong>Wer gewinnt?</strong> Wer als Letztes übrig bleibt. Ist die Zeit vorher um, gewinnt, wer die meisten Leben hat. Bei Gleichstand gewinnen mehrere.</p>
+  <h3>Gut zu wissen</h3>
+  <ul>
+    <li>Den Gong könnt ihr frei einsetzen, zum Beispiel um einen Auftritt anzukündigen.</li>
+    <li>Einigt euch vorher, was als Lachen zählt, etwa ob ein Grinsen schon reicht.</li>
+    <li>Spielzeit, Countdown und Sounds ändert ihr über das Zahnrad.</li>
+  </ul>
+  <h3>Hinweise zur Nutzung</h3>
+  <ul>
+    <li>Die App blinkt rot, zeigt schnelle Animationen und spielt laute Töne ab. Bei Lichtempfindlichkeit oder Neigung zu epileptischen Anfällen solltet ihr sie nicht verwenden. Das Blinken lässt sich in den Einstellungen mit 0 Sekunden abschalten.</li>
+    <li>Nehmt beim Spielen Rücksicht aufeinander. Jede Person kann jederzeit aufhören.</li>
+    <li>Verwendet nur eigene Sounds, für die ihr die nötigen Rechte habt.</li>
+    <li>Namen, Spielstand, Einstellungen und eigene Sounds speichert die App nur auf diesem Gerät. Beim Aufruf der Webseite verarbeitet der Hosting-Anbieter technische Daten wie die IP-Adresse.</li>
+    <li>Lachstopp ist ein unabhängiges Projekt und steht in keiner Verbindung zu Fernsehsendern, Streamingdiensten oder deren Sendungen.</li>
+  </ul>
+  <h3>Haftungsausschluss</h3>
+  <p>Diese App wird kostenlos und ohne Gewähr bereitgestellt. Es wird nicht zugesichert, dass sie jederzeit verfügbar ist, fehlerfrei funktioniert oder Zeit und Spielstand immer richtig anzeigt. Die Nutzung erfolgt auf eigene Verantwortung.</p>
+  <p>Der Anbieter haftet unbeschränkt bei Vorsatz und grober Fahrlässigkeit, bei der Verletzung von Leben, Körper oder Gesundheit, bei arglistig verschwiegenen Mängeln, im Umfang einer übernommenen Garantie sowie nach dem Produkthaftungsgesetz.</p>
+  <p>Bei einfacher Fahrlässigkeit haftet der Anbieter im Übrigen nur, wenn eine wesentliche Pflicht verletzt wird, also eine Pflicht, deren Erfüllung die ordnungsgemäße Nutzung der App erst ermöglicht und auf deren Einhaltung ihr regelmäßig vertrauen dürft. Die Haftung ist dann auf den vorhersehbaren, typischerweise eintretenden Schaden begrenzt. Darüber hinaus ist die Haftung ausgeschlossen.</p>
+  <p>Zwingende gesetzliche Rechte, insbesondere von Verbraucherinnen und Verbrauchern, bleiben unberührt.</p>
+  <button id="info-done" class="done" type="button">Schließen</button>
 </dialog>
 
 <script src="lachstopp.js"></script>
@@ -166,6 +204,12 @@ card.addEventListener("lachstopp-settings", () => {
   drawSounds();
   $("settings").showModal();
 });
+card.addEventListener("lachstopp-info", () => {
+  $("info-minutes").textContent = options.minutes === 1 ? "1 Minute" : `${options.minutes} Minuten`;
+  $("info").showModal();
+  $("info").scrollTop = 0;
+});
+$("info-done").addEventListener("click", () => $("info").close());
 $("done").addEventListener("click", () => $("settings").close());
 $("settings").addEventListener("close", () => {
   stopPreview();
