@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 20;
+const VERSION = 21;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -17,11 +17,14 @@ const SOUNDS = {
 const STYLE = `
   :host { display: block; }
   ha-card { display: block; position: relative; isolation: isolate; overflow: hidden; background: none; color: #f6f0ff; padding: 18px; text-align: center; }
-  .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  h2 { margin: 0; font-size: 1.15rem; font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  h2 { flex: 1 0 100%; margin: 0; font-size: 1.15rem; font-weight: 700; text-align: left; overflow-wrap: anywhere; }
   button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   .reset { background: #341b57; border-radius: 10px; padding: 0 14px; min-height: 44px; flex: none; }
+  .tools { display: flex; gap: 8px; flex: none; }
+  .gear { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 10px; background: #341b57; }
+  .gear svg { width: 24px; height: 24px; }
   /* Klappanzeige: jede Ziffer besteht aus zwei Hälften, beim Wechsel klappt ein Blatt um */
   .time { display: flex; justify-content: center; gap: .07em; font-size: clamp(3.2rem, 19vw, 5.2rem); font-weight: 800; line-height: 1; margin: 18px 0 30px; font-variant-numeric: tabular-nums; }
   .time.long { font-size: clamp(2.6rem, 15vw, 4.4rem); }
@@ -96,6 +99,7 @@ const STYLE = `
   /* Als ganze Seite (Web-App): Hintergrund füllt den Bildschirm. */
   .page { overflow: visible; }
   .page .bg { position: fixed; }
+  .page h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* nur für Vorleseprogramme */
   .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   .player { background: #341b57; border-radius: 14px; padding: 12px 10px 14px; }
   .player b { display: block; overflow-wrap: anywhere; }
@@ -119,9 +123,18 @@ const STYLE = `
   .strike:active { transform: translateY(4px); box-shadow: 0 1px 0 #b87429; }
   .strike:disabled { opacity: .45; cursor: default; transform: none; box-shadow: 0 5px 0 #b87429; }
   .out .strike:disabled { opacity: 1; background: none; color: #e0d5f0; box-shadow: none; }
-  .awake { width: 100%; min-height: 44px; margin-top: 14px; border-radius: 12px; background: none; color: #e0d5f0; }
-  .version { font-size: 0.75rem; color: #e0d5f0; }
-  .awake.on { color: #7df0de; }
+  /* Schalter: Display anlassen. Gestrichelt = gewünscht, aber noch nicht aktiv */
+  .awake { display: flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0; background: none; font-size: .9rem; }
+  .awake i { position: relative; box-sizing: border-box; width: 46px; height: 28px; border: 2px solid #b79bdb; border-radius: 14px; background: #341b57; transition: background .2s; }
+  .awake i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #e0d5f0; transition: transform .2s; }
+  .awake[aria-checked="true"] i { border-color: #35d0ba; border-style: dashed; }
+  .awake[aria-checked="true"] i::after { transform: translateX(18px); }
+  .awake.on i { border-style: solid; background: #35d0ba; }
+  .awake.on i::after { background: #10302c; }
+  .awake:disabled { opacity: .5; cursor: default; }
+  .hint { margin-top: 14px; font-size: .85rem; color: #e0d5f0; }
+  .hint:empty { display: none; }
+  .version { margin-top: 14px; font-size: 0.75rem; color: #e0d5f0; }
   .edit { display: grid; gap: 8px; }
   .row { display: flex; gap: 8px; }
   .row input { flex: 1; min-width: 0; box-sizing: border-box; min-height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: inherit; background: #341b57; border: 2px solid transparent; border-radius: 12px; }
@@ -139,6 +152,9 @@ const LAUGHING = `<svg class="full" viewBox="0 0 100 100"><circle cx="50" cy="50
 const SILENCED = `<svg class="empty" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#6f5a8f"/>
   <g fill="none" stroke="#251338" stroke-width="7" stroke-linecap="round"><path d="M24 30L40 44M40 30L24 44M60 30L76 44M76 30L60 44"/>
   <path d="M28 68H72M38 61V75M50 61V75M62 61V75" stroke-width="5"/></g></svg>`;
+
+// Zahnrad für die Einstellungen (nur in der Web-App)
+const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="4.4">${[0, 45, 90, 135].map((turn) => `<path d="M12 1.5V6M12 18V22.5" transform="rotate(${turn} 12 12)"/>`).join("")}</g><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="4"/></svg>`;
 
 // Teile der Gong-Animation: schwindelige Augen, Sterne, Schlägel
 const EYE = `<svg class="eye" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#fff"/><path d="M20 20C22 17 26 20 24 24S14 27 13 20S20 9 27 13S34 26 27 31" fill="none" stroke="#3a2c05" stroke-width="3.5" stroke-linecap="round"/></svg>`;
@@ -657,14 +673,13 @@ class LachstoppCard extends HTMLElement {
   _updateAwake() {
     if (!this._el) return;
     const button = this._el.awake;
-    let text = "Display: automatisch aus";
-    if (this._awake) {
-      if (this._wakeLock) text = "☀ Display bleibt an";
-      else if (!navigator.wakeLock) text = window.isSecureContext ? "Display: hier nicht möglich" : "Display: braucht HTTPS";
-      else text = "Display: zum Aktivieren Karte antippen";
-    }
-    this._setText(button, text);
-    button.setAttribute("aria-pressed", String(!!this._awake));
+    const possible = !!navigator.wakeLock;
+    let hint = "";
+    if (!possible) hint = window.isSecureContext ? "Display anlassen ist hier nicht möglich" : "Display anlassen braucht HTTPS";
+    else if (this._awake && !this._wakeLock && !this._lockPending) hint = "Display anlassen: zum Aktivieren Spielfeld antippen";
+    this._setText(this._el.hint, hint);
+    button.disabled = !possible;
+    button.setAttribute("aria-checked", String(!!this._awake && possible));
     button.classList.toggle("on", !!(this._awake && this._wakeLock));
   }
 
@@ -677,7 +692,7 @@ class LachstoppCard extends HTMLElement {
       <style>${STYLE}</style>
       <ha-card>
         <div class="bg"></div>
-        <div class="head"><h2></h2><button class="reset" type="button"></button></div>
+        <div class="head"><h2></h2><button class="awake" type="button" role="switch" aria-label="Display anlassen"><i></i>Display</button><div class="tools"><button class="reset" type="button"></button>${this._config.page ? `<button class="gear" type="button" aria-label="Einstellungen" title="Einstellungen">${GEAR}</button>` : ""}</div></div>
         <div class="time" role="timer"></div>
         <div class="track"><div class="bar"><div class="fill"></div></div>
           <div class="runner" aria-hidden="true"><b>ha</b><b>ha</b><b>ha</b><div class="hop">${SILENCED}${LAUGHING}</div></div></div>
@@ -686,7 +701,7 @@ class LachstoppCard extends HTMLElement {
         <button class="gong" type="button" aria-label="Gong"><i></i><i></i><i></i>${EYE}${EYE}<span class="word">Gong</span>${STAR.repeat(8)}${MALLET}</button>
         <div class="players"></div>
         <div class="boom" popover="manual" aria-hidden="true"></div>
-        <button class="awake" type="button"></button>
+        <div class="hint"></div>
         <div class="version">Version ${VERSION}</div>
       </ha-card>`;
     const $ = (sel) => this.shadowRoot.querySelector(sel);
@@ -704,9 +719,10 @@ class LachstoppCard extends HTMLElement {
     if (this._spin) this._spin.pause();
     $("h2").textContent = this._config.title;
     this._el.awake = $(".awake");
+    this._el.hint = $(".hint");
     this._el.awake.addEventListener("click", () => this._toggleAwake());
     this._el.card.addEventListener("click", (event) => {
-      if (event.target !== this._el.awake && this._awake && !this._wakeLock) this._syncWakeLock();
+      if (!this._el.awake.contains(event.target) && this._awake && !this._wakeLock) this._syncWakeLock();
     });
     $(".gong").addEventListener("click", () => {
       if (navigator.vibrate) navigator.vibrate(60);
@@ -715,6 +731,8 @@ class LachstoppCard extends HTMLElement {
     });
     this._el.reset.addEventListener("click", () => this._askReset());
     this._el.buzzer.addEventListener("click", () => this._press());
+    const gear = $(".gear");
+    if (gear) gear.addEventListener("click", () => this.dispatchEvent(new CustomEvent("lachstopp-settings")));
     this._el.list = $(".players");
     this._renderPlayers();
   }
