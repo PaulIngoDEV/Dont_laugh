@@ -1,6 +1,7 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 13;
+const VERSION = 14;
+const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
 // Standard-Sounds. Groß- und Kleinschreibung muss zur Datei in /config/www/ passen.
@@ -15,14 +16,14 @@ const SOUNDS = {
 
 const STYLE = `
   :host { display: block; }
-  ha-card { display: block; overflow: hidden; background: #2b1b3d; color: #f6f0ff; padding: 18px; text-align: center; }
+  ha-card { display: block; position: relative; isolation: isolate; overflow: hidden; background: none; color: #f6f0ff; padding: 18px; text-align: center; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   h2 { margin: 0; font-size: 1.15rem; font-weight: 700; text-align: left; overflow-wrap: anywhere; }
   button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-  .reset { background: #46305f; border-radius: 10px; padding: 0 14px; min-height: 44px; flex: none; }
+  .reset { background: #341b57; border-radius: 10px; padding: 0 14px; min-height: 44px; flex: none; }
   .time { font-size: clamp(3.4rem, 20vw, 5.5rem); font-weight: 800; line-height: 1; margin: 18px 0 10px; font-variant-numeric: tabular-nums; }
-  .bar { height: 8px; border-radius: 4px; background: #46305f; overflow: hidden; }
+  .bar { height: 8px; border-radius: 4px; background: #341b57; overflow: hidden; }
   .fill { height: 100%; width: 100%; background: #35d0ba; }
   .status { min-height: 2.8em; margin: 14px 0 8px; line-height: 1.4; display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
   .buzzer { width: min(62vw, 210px); aspect-ratio: 1; border-radius: 50%; background: #35d0ba; color: #10302c; font-size: 1.35rem; font-weight: 800; box-shadow: 0 12px 0 #1b8576; margin: 4px 0 26px; user-select: none; -webkit-user-select: none; }
@@ -34,20 +35,28 @@ const STYLE = `
   .buzzed .buzzer:active { box-shadow: 0 3px 0 #b87429; }
   .gong { display: block; width: min(62vw, 210px); min-height: 52px; margin: 0 auto 18px; border-radius: 26px; background: #f2cf63; color: #3a2c05; font-weight: 800; box-shadow: 0 5px 0 #a88a2c; }
   .gong:active { transform: translateY(4px); box-shadow: 0 1px 0 #a88a2c; }
+  .bg { position: absolute; inset: 0; z-index: -2; background: ${BACKGROUND}; }
+  .stage { position: relative; }
+  /* Halb so groß gezeichnet und verdoppelt, das spart beim Drehen Speicher. */
+  .rays { position: absolute; z-index: -1; left: 50%; top: 105px; width: 110vmax; height: 110vmax; margin: -55vmax 0 0 -55vmax; border-radius: 50%; pointer-events: none; will-change: transform; transform: scale(2);
+    background: repeating-conic-gradient(rgb(255 255 255 / .11) 0 14.8deg, transparent 15deg 29.8deg, rgb(255 255 255 / .11) 30deg); }
+  /* Als ganze Seite (Web-App): Hintergrund füllt den Bildschirm. */
+  .page { overflow: visible; }
+  .page .bg { position: fixed; }
   .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
-  .player { background: #46305f; border-radius: 12px; padding: 10px; min-height: 56px; }
+  .player { background: #341b57; border-radius: 12px; padding: 10px; min-height: 56px; }
   .player b { display: block; overflow-wrap: anywhere; }
-  .awake { width: 100%; min-height: 44px; margin-top: 14px; border-radius: 12px; background: none; color: #bcaed0; }
-  .version { font-size: 0.75rem; color: #bcaed0; }
-  .awake.on { color: #35d0ba; }
+  .awake { width: 100%; min-height: 44px; margin-top: 14px; border-radius: 12px; background: none; color: #e0d5f0; }
+  .version { font-size: 0.75rem; color: #e0d5f0; }
+  .awake.on { color: #7df0de; }
   .edit { display: grid; gap: 8px; }
   .row { display: flex; gap: 8px; }
-  .row input { flex: 1; min-width: 0; box-sizing: border-box; min-height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: inherit; background: #46305f; border: 2px solid transparent; border-radius: 12px; }
-  .row input::placeholder { color: #bcaed0; }
+  .row input { flex: 1; min-width: 0; box-sizing: border-box; min-height: 48px; padding: 0 14px; font: inherit; font-size: 16px; color: inherit; background: #341b57; border: 2px solid transparent; border-radius: 12px; }
+  .row input::placeholder { color: #e0d5f0; }
   .row input:focus { outline: none; border-color: #35d0ba; }
-  .remove { flex: none; width: 48px; min-height: 48px; border-radius: 12px; background: #46305f; font-size: 1.3rem; }
-  .add { min-height: 48px; border-radius: 12px; background: none; border: 2px dashed #7d649b; }
-  .player.out { background: #38274b; color: #bcaed0; }
+  .remove { flex: none; width: 48px; min-height: 48px; border-radius: 12px; background: #341b57; font-size: 1.3rem; }
+  .add { min-height: 48px; border-radius: 12px; background: none; border: 2px dashed #b79bdb; }
+  .player.out { background: #43286b; color: #e0d5f0; }
   .player.out b { text-decoration: line-through; }
 `;
 
@@ -530,11 +539,12 @@ class LachstoppCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <ha-card>
+        <div class="bg"></div>
         <div class="head"><h2></h2><button class="reset" type="button"></button></div>
         <div class="time" role="timer"></div>
         <div class="bar"><div class="fill"></div></div>
         <div class="status" aria-live="polite"></div>
-        <button class="buzzer" type="button"></button>
+        <div class="stage"><div class="rays"></div><button class="buzzer" type="button"></button></div>
         <button class="gong" type="button">Gong</button>
         <div class="players"></div>
         <button class="awake" type="button"></button>
@@ -543,8 +553,16 @@ class LachstoppCard extends HTMLElement {
     const $ = (sel) => this.shadowRoot.querySelector(sel);
     this._el = {
       card: $("ha-card"), reset: $(".reset"), time: $(".time"), fill: $(".fill"),
-      status: $(".status"), buzzer: $(".buzzer"),
+      bg: $(".bg"), status: $(".status"), buzzer: $(".buzzer"),
     };
+    // Die Strahlen drehen sich, solange der Timer läuft.
+    const rays = $(".rays");
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this._spin = rays.animate && !calm
+      ? rays.animate([{ transform: "scale(2) rotate(0deg)" }, { transform: "scale(2) rotate(360deg)" }],
+        { duration: 60000, iterations: Infinity })
+      : null;
+    if (this._spin) this._spin.pause();
     $("h2").textContent = this._config.title;
     this._el.awake = $(".awake");
     this._el.awake.addEventListener("click", () => this._toggleAwake());
@@ -655,15 +673,15 @@ class LachstoppCard extends HTMLElement {
   // Rot blinken (flash_seconds) in langsamen Pulsen, damit es kein Flackern wird.
   _flashRed() {
     if (this._flash) this._flash.cancel();
-    const card = this._el.card;
+    const card = this._el.bg;
     const seconds = Number(this._config.flash_seconds ?? 6);
     if (!card.animate || !(seconds > 0)) return;
     const red = "#c8102e";
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this._flash = calm
       ? card.animate([{ backgroundColor: red }, { backgroundColor: red }], { duration: seconds * 1000 })
-      : card.animate([{ backgroundColor: "#2b1b3d" }, { backgroundColor: red, offset: 0.25 },
-        { backgroundColor: red, offset: 0.6 }, { backgroundColor: "#2b1b3d" }], { duration: 750, iterations: Math.max(1, Math.round(seconds / 0.75)) });
+      : card.animate([{ backgroundColor: BACKGROUND }, { backgroundColor: red, offset: 0.25 },
+        { backgroundColor: red, offset: 0.6 }, { backgroundColor: BACKGROUND }], { duration: 750, iterations: Math.max(1, Math.round(seconds / 0.75)) });
   }
 
   _setText(el, text) {
@@ -683,7 +701,13 @@ class LachstoppCard extends HTMLElement {
     const ss = String(seconds % 60).padStart(2, "0");
     this._setText(this._el.time, `${mm}:${ss}`);
     this._el.fill.style.width = `${(left / this._duration) * 100}%`;
-    this._el.card.className = `${s.phase}${left <= 60000 && s.phase !== "ready" ? " last" : ""}`;
+    if (this._spin) {
+      const speed = left <= 60000 ? 3 : 1; // letzte Minute schneller
+      if (this._spin.playbackRate !== speed) this._spin.playbackRate = speed;
+      if (s.phase === "running" && this._spin.playState !== "running") this._spin.play();
+      if (s.phase !== "running" && this._spin.playState === "running") this._spin.pause();
+    }
+    this._el.card.className = `${this._config.page ? "page " : ""}${s.phase}${left <= 60000 && s.phase !== "ready" ? " last" : ""}`;
     this._setText(this._el.status, this._statusText());
     this._setText(this._el.reset, this._confirming ? "Wirklich?" : s.phase === "countdown" ? "Abbrechen" : "Neu");
     this._setText(this._el.buzzer, { ready: "START", countdown: s.startAt ? String(this._countdownLeft()) : "", running: "GELACHT!", buzzed: "WEITER", over: "NEUES SPIEL" }[s.phase]);

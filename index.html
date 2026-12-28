@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#2b1b3d">
+<meta name="theme-color" content="#5a3390">
 <meta name="apple-mobile-web-app-title" content="Lachstopp">
 <title>Lachstopp</title>
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
@@ -12,13 +12,14 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: #2b1b3d; color: #f6f0ff; font: 16px/1.4 system-ui, sans-serif;
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: #5a3390; color: #f6f0ff; font: 16px/1.4 system-ui, sans-serif;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #stage { min-height: 100vh; min-height: 100dvh; overflow: hidden; }
   main { max-width: 520px; margin: 0 auto; }
   button, input { font: inherit; color: inherit; }
   button { cursor: pointer; border: 0; border-radius: 12px; min-height: 48px; padding: 0 16px; background: #46305f; }
   button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-  #open { display: block; margin: 0 auto 20px; }
+  #open { display: block; position: relative; z-index: 1; background: #341b57; margin: 0 auto 20px; }
   dialog { width: min(480px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; border: 0; border-radius: 18px; padding: 20px; background: #38274b; color: inherit; }
   dialog::backdrop { background: rgb(0 0 0 / .6); }
   h2 { margin: 0 0 14px; font-size: 1.25rem; }
@@ -36,10 +37,10 @@
 </style>
 </head>
 <body>
-<main>
+<div id="stage"><main>
   <div id="game"></div>
   <button id="open" type="button">Einstellungen</button>
-</main>
+</main></div>
 
 <dialog id="settings" aria-labelledby="settings-title">
   <h2 id="settings-title">Einstellungen</h2>
@@ -89,7 +90,7 @@ function useFile(kind, entry) {
 function apply() {
   const sound = (kind) => (files[kind] ? files[kind].url : "builtin");
   card.setConfig({
-    type: "custom:lachstopp-card", title: "Lachstopp",
+    type: "custom:lachstopp-card", title: "Lachstopp", page: true,
     minutes: options.minutes, countdown: options.countdown, flash_seconds: options.flash,
     sound_start: sound("start"), sound_stop: sound("stop"), sound_end: sound("end"),
     sound_gong: sound("gong"), sound_life: sound("life"),
