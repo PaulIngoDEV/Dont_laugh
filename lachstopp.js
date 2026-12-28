@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 21;
+const VERSION = 22;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -15,7 +15,8 @@ const SOUNDS = {
 };
 
 const STYLE = `
-  :host { display: block; }
+  /* --b: Buzzergröße, richtet sich nach Breite und Höhe, damit die Spieler ohne Scrollen passen */
+  :host { display: block; --b: min(170px, 42vw, max(112px, 20.5vh)); }
   ha-card { display: block; position: relative; isolation: isolate; overflow: hidden; background: none; color: #f6f0ff; padding: 18px; text-align: center; }
   .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
   h2 { flex: 1 0 100%; margin: 0; font-size: 1.15rem; font-weight: 700; text-align: left; overflow-wrap: anywhere; }
@@ -26,8 +27,8 @@ const STYLE = `
   .gear { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 10px; background: #341b57; }
   .gear svg { width: 24px; height: 24px; }
   /* Klappanzeige: jede Ziffer besteht aus zwei Hälften, beim Wechsel klappt ein Blatt um */
-  .time { display: flex; justify-content: center; gap: .07em; font-size: clamp(3.2rem, 19vw, 5.2rem); font-weight: 800; line-height: 1; margin: 18px 0 30px; font-variant-numeric: tabular-nums; }
-  .time.long { font-size: clamp(2.6rem, 15vw, 4.4rem); }
+  .time { display: flex; justify-content: center; gap: .07em; font-size: clamp(2.8rem, min(19vw, 8.8vh), 5.2rem); font-weight: 800; line-height: 1; margin: 12px 0 22px; font-variant-numeric: tabular-nums; }
+  .time.long { font-size: clamp(2.4rem, min(15vw, 8vh), 4.4rem); }
   .colon { width: .3em; line-height: 1.2em; }
   .digit { position: relative; width: .78em; height: 1.26em; perspective: 5em; filter: drop-shadow(0 5px 0 rgb(23 12 38 / .55)); }
   .half { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; background: #341b57; backface-visibility: hidden; }
@@ -63,49 +64,55 @@ const STYLE = `
     50% { transform: translateY(0) rotate(14deg) scale(1.08, .92); } 75% { transform: translateY(-9px) rotate(0) scale(.95, 1.07); } }
   @keyframes haha { 0% { opacity: 0; transform: translate(-50%, 4px) scale(.4) rotate(-15deg); } 12% { opacity: 1; } 45% { opacity: 1; } 70% { opacity: 0; transform: translate(130%, -30px) scale(1.25) rotate(20deg); } 100% { opacity: 0; } }
   @keyframes gulp { 0% { transform: scale(1.5); } 50% { transform: scale(.8); } 100% { transform: scale(1); } }
-  .status { min-height: 2.8em; margin: 14px 0 8px; line-height: 1.4; display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
+  .status { min-height: 2.8em; margin: 12px 0 0; line-height: 1.4; display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
   /* Roter Buzzer mit Metallring wie im Logo */
-  .buzzer { width: min(62vw, 210px); aspect-ratio: 1; border-radius: 50%; padding: 0 12px; margin: 20px 0 42px; font-size: 1.45rem; line-height: 1.15; font-weight: 800; user-select: none; -webkit-user-select: none;
+  .buzzer { width: var(--b); aspect-ratio: 1; border-radius: 50%; padding: 0 12px; margin: 20px 0 max(38px, calc(var(--b) * .66 - 44px)); font-size: calc(var(--b) * .135); line-height: 1.15; font-weight: 800; user-select: none; -webkit-user-select: none;
     color: #fff; text-shadow: 0 2px 3px rgb(90 0 15 / .6);
     background: radial-gradient(circle at 38% 24%, #ff7a6e 0, #e3202f 46%, #b50f25 100%);
     box-shadow: inset 0 -11px 0 #860a1b, 0 0 0 9px #d5cce2, 0 0 0 20px #3b2f4c, 0 10px 0 20px #17101f; }
   .buzzer .label { display: inline-block; }
   /* Countdown: Ring läuft um den Buzzer ab, bei null Druckwellen */
-  .ring, .blast { position: absolute; left: 50%; top: calc(20px + min(62vw, 210px) / 2); translate: -50% -50%; pointer-events: none; }
-  .ring { z-index: 1; width: calc(min(62vw, 210px) + 72px); aspect-ratio: 1; rotate: -90deg; opacity: 0; transition: opacity .2s; }
+  .ring, .blast { position: absolute; left: 50%; top: calc(20px + var(--b) / 2); translate: -50% -50%; pointer-events: none; }
+  .ring { z-index: 1; width: calc(var(--b) + 72px); aspect-ratio: 1; rotate: -90deg; opacity: 0; transition: opacity .2s; }
   .ring circle { fill: none; stroke: #35d0ba; stroke-width: 4; stroke-dasharray: 1 1; }
   .countdown .ring { opacity: 1; }
-  .blast { width: min(62vw, 210px); aspect-ratio: 1; box-sizing: border-box; border: 12px solid #35d0ba; border-radius: 50%; opacity: 0; }
+  .blast { width: var(--b); aspect-ratio: 1; box-sizing: border-box; border: 12px solid #35d0ba; border-radius: 50%; opacity: 0; }
   /* Gedrückt, im Countdown bleibt er unten */
   .buzzer:active, .countdown .buzzer { transform: scale(.96); background: radial-gradient(circle at 38% 24%, #f0594e 0, #c91829 46%, #9c0c1f 100%);
     box-shadow: inset 0 -2px 0 #860a1b, 0 0 0 13px #d5cce2, 0 0 0 24px #3b2f4c, 0 10px 0 24px #17101f; }
-  .countdown .buzzer { font-size: 6rem; line-height: 1; font-variant-numeric: tabular-nums; cursor: default; }
+  .countdown .buzzer { font-size: calc(var(--b) * .5); line-height: 1; font-variant-numeric: tabular-nums; cursor: default; }
   .last .time { color: #ffb86b; }
   .last .fill { background-color: #ffb86b; }
-  .gong { display: block; position: relative; width: min(62vw, 210px); min-height: 52px; margin: 0 auto 18px; border-radius: 26px; background: #f2cf63; color: #3a2c05; font-weight: 800; box-shadow: 0 5px 0 #a88a2c; }
-  .gong i { position: absolute; inset: 0; border: 4px solid #f2cf63; border-radius: inherit; opacity: 0; pointer-events: none; }
-  .gong .word { display: inline-block; }
+  /* Gong: Metallscheibe im Holzgestell, groß gezeichnet und klein rechts unten neben den Buzzer gesetzt */
+  .stand { position: absolute; z-index: 2; right: -8px; top: calc(var(--b) * 1.66 - 115px); transform: scale(.44); transform-origin: 100% 0; width: 220px; height: 186px; }
+  .stand .frame { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .gong { position: absolute; left: 42px; top: 34px; width: 136px; height: 136px; padding: 0; border-radius: 50%; color: #3a2c05; font-size: 1.1rem; font-weight: 800; user-select: none; -webkit-user-select: none; transform-origin: 50% 0;
+    background: radial-gradient(circle at 36% 26%, rgb(255 255 255 / .55) 0, transparent 42%),
+      radial-gradient(circle closest-side, #f7da7c 0, #f2cf63 38%, #b98d2c 42%, #f2cf63 47%, #e6bd4f 70%, #c1923a 73%, #f0cb5c 78%, #e3b949 100%);
+    box-shadow: inset 0 0 0 5px #c4983a, 0 7px 0 #7d6119; }
+  .gong i { position: absolute; inset: 0; border: 5px solid #f2cf63; border-radius: inherit; opacity: 0; pointer-events: none; }
+  .gong .word { position: absolute; left: -90px; right: -10px; top: -78px; font-size: 2.7rem; line-height: 1; color: #fff; text-shadow: 0 6px 0 #17101f; opacity: 0; }
   .gong svg { position: absolute; pointer-events: none; opacity: 0; }
-  .gong .eye { width: 34px; height: 34px; top: calc(50% - 17px); left: 10px; }
-  .gong .eye + .eye { left: auto; right: 10px; }
-  .gong .mallet { width: 76px; height: 100px; right: -48px; top: -52px; transform-origin: 85% 95%; z-index: 1; }
+  .gong .eye { width: 34px; height: 34px; top: 20px; left: 28px; }
+  .gong .eye + .eye { left: auto; right: 28px; }
+  .gong .mallet { width: 76px; height: 100px; right: -44px; top: 32px; transform-origin: 85% 95%; z-index: 1; }
   .gong .star { width: 22px; height: 22px; left: calc(50% - 11px); top: calc(50% - 11px); }
-  .gong:active { transform: translateY(4px); box-shadow: 0 1px 0 #a88a2c; }
+  .gong:active { transform: scale(.96); }
   .bg { position: absolute; inset: 0; z-index: -2; background: ${BACKGROUND}; }
   .stage { position: relative; }
   /* Halb so groß gezeichnet und verdoppelt, das spart beim Drehen Speicher. */
-  .rays { position: absolute; z-index: -1; left: 50%; top: calc(20px + min(62vw, 210px) / 2); width: 110vmax; height: 110vmax; margin: -55vmax 0 0 -55vmax; border-radius: 50%; pointer-events: none; will-change: transform; transform: scale(2);
+  .rays { position: absolute; z-index: -1; left: 50%; top: calc(20px + var(--b) / 2); width: 110vmax; height: 110vmax; margin: -55vmax 0 0 -55vmax; border-radius: 50%; pointer-events: none; will-change: transform; transform: scale(2);
     background: repeating-conic-gradient(rgb(255 255 255 / .11) 0 14.8deg, transparent 15deg 29.8deg, rgb(255 255 255 / .11) 30deg); }
   /* Als ganze Seite (Web-App): Hintergrund füllt den Bildschirm. */
   .page { overflow: visible; }
   .page .bg { position: fixed; }
   .page h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* nur für Vorleseprogramme */
-  .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-  .player { background: #341b57; border-radius: 14px; padding: 12px 10px 14px; }
-  .player b { display: block; overflow-wrap: anywhere; }
+  .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); gap: 10px; }
+  .player { background: #341b57; border-radius: 14px; padding: 8px 10px 13px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
+  .player b { text-align: left; font-size: .92rem; line-height: 1.2; overflow-wrap: anywhere; }
   .player.out b { text-decoration: line-through; color: #e0d5f0; }
-  .faces { display: flex; justify-content: center; gap: 8px; height: 40px; margin: 8px 0 12px; }
-  .face { position: relative; width: 40px; height: 40px; }
+  .faces { display: flex; justify-content: center; gap: 3px; }
+  .face { position: relative; width: 26px; height: 26px; }
   .face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .face .empty, .face.lost .full { opacity: 0; }
   .face.lost .empty { opacity: 1; }
@@ -119,7 +126,7 @@ const STYLE = `
   .boom .wave { width: min(72vw, 46vh); aspect-ratio: 1; translate: -50% -50%; border: 10px solid #ff5a66; border-radius: 50%; box-sizing: border-box; }
   .boom .bit { width: 22px; height: 22px; margin: -11px; border-radius: 5px; }
   .boom p { position: absolute; z-index: 1; left: 16px; right: 16px; top: calc(42% + min(40vw, 26vh)); margin: 0; font-size: clamp(1.7rem, 8vw, 3rem); line-height: 1.15; font-weight: 800; overflow-wrap: anywhere; text-shadow: 0 3px 0 #17101f; }
-  .strike { position: relative; width: 100%; min-height: 46px; padding: 0 8px; border-radius: 12px; background: #ffb86b; color: #3a2105; font-weight: 700; box-shadow: 0 5px 0 #b87429; }
+  .strike { grid-column: 1 / -1; position: relative; width: 100%; min-height: 44px; padding: 0 2px; font-size: .95rem; border-radius: 12px; background: #ffb86b; color: #3a2105; font-weight: 700; box-shadow: 0 5px 0 #b87429; }
   .strike:active { transform: translateY(4px); box-shadow: 0 1px 0 #b87429; }
   .strike:disabled { opacity: .45; cursor: default; transform: none; box-shadow: 0 5px 0 #b87429; }
   .out .strike:disabled { opacity: 1; background: none; color: #e0d5f0; box-shadow: none; }
@@ -152,6 +159,11 @@ const LAUGHING = `<svg class="full" viewBox="0 0 100 100"><circle cx="50" cy="50
 const SILENCED = `<svg class="empty" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#6f5a8f"/>
   <g fill="none" stroke="#251338" stroke-width="7" stroke-linecap="round"><path d="M24 30L40 44M40 30L24 44M60 30L76 44M76 30L60 44"/>
   <path d="M28 68H72M38 61V75M50 61V75M62 61V75" stroke-width="5"/></g></svg>`;
+
+// Holzgestell, in dem der Gong hängt
+const FRAME = `<svg class="frame" viewBox="0 0 220 186" aria-hidden="true"><path d="M78 18L84 46M142 18L136 46" stroke="#e0d5f0" stroke-width="4" stroke-linecap="round"/>
+  <path d="M26 20V174M194 20V174" stroke="#8a5a34" stroke-width="12"/><path d="M10 178H42M178 178H210" stroke="#6b4325" stroke-width="12" stroke-linecap="round"/>
+  <path d="M10 16H210" stroke="#a06a3e" stroke-width="14" stroke-linecap="round"/></svg>`;
 
 // Zahnrad für die Einstellungen (nur in der Web-App)
 const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="4.4">${[0, 45, 90, 135].map((turn) => `<path d="M12 1.5V6M12 18V22.5" transform="rotate(${turn} 12 12)"/>`).join("")}</g><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="4"/></svg>`;
@@ -287,7 +299,6 @@ class LachstoppCard extends HTMLElement {
   disconnectedCallback() {
     clearInterval(this._interval);
     clearTimeout(this._endTimer);
-    clearTimeout(this._gongTimer);
     this._hideBoom();
     document.removeEventListener("visibilitychange", this._onVisible);
     this._syncWakeLock();
@@ -697,8 +708,8 @@ class LachstoppCard extends HTMLElement {
         <div class="track"><div class="bar"><div class="fill"></div></div>
           <div class="runner" aria-hidden="true"><b>ha</b><b>ha</b><b>ha</b><div class="hop">${SILENCED}${LAUGHING}</div></div></div>
         <div class="status" aria-live="polite"></div>
-        <div class="stage"><div class="rays"></div><i class="blast"></i><i class="blast"></i><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" pathLength="1"/></svg><button class="buzzer" type="button"><span class="label"></span></button></div>
-        <button class="gong" type="button" aria-label="Gong"><i></i><i></i><i></i>${EYE}${EYE}<span class="word">Gong</span>${STAR.repeat(8)}${MALLET}</button>
+        <div class="stage"><div class="rays"></div><i class="blast"></i><i class="blast"></i><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" pathLength="1"/></svg><button class="buzzer" type="button"><span class="label"></span></button>
+          <div class="stand">${FRAME}<button class="gong" type="button" aria-label="Gong"><i></i><i></i><i></i>${EYE}${EYE}<span class="word" aria-hidden="true">BOOONG!</span>${STAR.repeat(8)}${MALLET}</button></div></div>
         <div class="players"></div>
         <div class="boom" popover="manual" aria-hidden="true"></div>
         <div class="hint"></div>
@@ -933,35 +944,32 @@ class LachstoppCard extends HTMLElement {
     const gong = this.shadowRoot.querySelector(".gong");
     if (!gong.animate) return;
     (this._gongMoves || []).forEach((move) => move.cancel());
-    clearTimeout(this._gongTimer);
     const moves = this._gongMoves = [gong.animate(
-      [{ backgroundColor: "#fffbe6" }, { backgroundColor: "#f2cf63" }], { duration: 700, easing: "ease-out" })];
+      [{ filter: "brightness(1.5)" }, { filter: "brightness(1)" }], { duration: 700, easing: "ease-out" })];
     if (this._calm()) return;
     const total = 1500;
     const run = (el, frames, options) => moves.push(el.animate(frames, { duration: total, ...options }));
     const word = gong.querySelector(".word");
-    this._setText(word, "BOOONG!");
-    this._gongTimer = setTimeout(() => this._setText(word, "Gong"), total);
     // Der Schlägel saust herunter und federt zurück.
     run(gong.querySelector(".mallet"), [
       { opacity: 1, transform: "rotate(48deg)", easing: "ease-in" }, { opacity: 1, transform: "rotate(-24deg)", offset: 0.07, easing: "ease-out" },
       { opacity: 1, transform: "rotate(34deg)", offset: 0.24 }, { opacity: 1, transform: "rotate(22deg)", offset: 0.38 }, { opacity: 0, transform: "rotate(60deg)", offset: 0.55 }, { opacity: 0 }]);
-    // Der Gong wabbelt wie Pudding.
-    run(gong, [[1, 1, 0], [1, 1, 0], [1.22, 0.6, -3], [0.84, 1.32, 4], [1.13, 0.8, -3], [0.92, 1.14, 2], [1.05, 0.93, -1], [0.98, 1.03, 0], [1, 1, 0]]
+    // Der Gong wabbelt wie Pudding und pendelt an den Seilen.
+    run(gong, [[1, 1, 0], [1, 1, 0], [0.8, 1.12, 13], [1.14, 0.9, -10], [0.9, 1.07, 8], [1.06, 0.95, -6], [0.97, 1.02, 4], [1.01, 0.99, -2], [1, 1, 0]]
       .map(([x, y, turn], i) => ({ transform: `scale(${x}, ${y}) rotate(${turn}deg)`, offset: [0, 0.06, 0.12, 0.24, 0.36, 0.48, 0.62, 0.78, 1][i] })));
-    run(word, [0, -7, 7, -6, 6, -4, 3, 0].map((x) => ({ transform: `translateX(${x}px) rotate(${x}deg)` })));
+    run(word, [0, -7, 7, -6, 6, -4, 3, 0].map((x, i) => ({ opacity: i % 7 ? 1 : 0, transform: `translateX(${x}px) rotate(${x}deg) scale(${i ? 1 : 0.3})` })));
     gong.querySelectorAll(".eye").forEach((eye, i) => run(eye, [
       { opacity: 0, transform: "scale(0)" }, { opacity: 0, transform: "scale(0)", offset: 0.07 }, { opacity: 1, transform: "scale(1.35) rotate(90deg)", offset: 0.17 },
       { opacity: 1, transform: `scale(1) rotate(${i ? -900 : 900}deg)`, offset: 0.9 }, { opacity: 0, transform: `scale(0) rotate(${i ? -1000 : 1000}deg)` }]));
     gong.querySelectorAll(".star").forEach((star, i) => {
       const angle = (i / 8) * 2 * Math.PI + 0.3;
-      const x = Math.cos(angle) * 165;
-      const y = Math.sin(angle) * 95;
+      const x = Math.cos(angle) * 150;
+      const y = Math.sin(angle) * 125;
       run(star, [{ opacity: 1, transform: "scale(.3)" }, { opacity: 1, transform: `translate(${x * 0.8}px, ${y * 0.8}px) rotate(200deg) scale(1.2)`, offset: 0.5 },
         { opacity: 0, transform: `translate(${x}px, ${y + 30}px) rotate(420deg) scale(.4)` }], { duration: 1000, delay: 100, easing: "ease-out" });
     });
     gong.querySelectorAll("i").forEach((wave, i) => run(wave,
-      [{ opacity: 0.9, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.5, 2.3)" }], { duration: 1000, delay: 100 + i * 200, easing: "ease-out" }));
+      [{ opacity: 0.9, transform: "scale(1)" }, { opacity: 0, transform: "scale(2)" }], { duration: 1000, delay: 100 + i * 200, easing: "ease-out" }));
   }
 
   // --- Klappanzeige ---
