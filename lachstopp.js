@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 22;
+const VERSION = 23;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -139,8 +139,6 @@ const STYLE = `
   .awake.on i { border-style: solid; background: #35d0ba; }
   .awake.on i::after { background: #10302c; }
   .awake:disabled { opacity: .5; cursor: default; }
-  .hint { margin-top: 14px; font-size: .85rem; color: #e0d5f0; }
-  .hint:empty { display: none; }
   .version { margin-top: 14px; font-size: 0.75rem; color: #e0d5f0; }
   .edit { display: grid; gap: 8px; }
   .row { display: flex; gap: 8px; }
@@ -685,10 +683,6 @@ class LachstoppCard extends HTMLElement {
     if (!this._el) return;
     const button = this._el.awake;
     const possible = !!navigator.wakeLock;
-    let hint = "";
-    if (!possible) hint = window.isSecureContext ? "Display anlassen ist hier nicht möglich" : "Display anlassen braucht HTTPS";
-    else if (this._awake && !this._wakeLock && !this._lockPending) hint = "Display anlassen: zum Aktivieren Spielfeld antippen";
-    this._setText(this._el.hint, hint);
     button.disabled = !possible;
     button.setAttribute("aria-checked", String(!!this._awake && possible));
     button.classList.toggle("on", !!(this._awake && this._wakeLock));
@@ -712,7 +706,6 @@ class LachstoppCard extends HTMLElement {
           <div class="stand">${FRAME}<button class="gong" type="button" aria-label="Gong"><i></i><i></i><i></i>${EYE}${EYE}<span class="word" aria-hidden="true">BOOONG!</span>${STAR.repeat(8)}${MALLET}</button></div></div>
         <div class="players"></div>
         <div class="boom" popover="manual" aria-hidden="true"></div>
-        <div class="hint"></div>
         <div class="version">Version ${VERSION}</div>
       </ha-card>`;
     const $ = (sel) => this.shadowRoot.querySelector(sel);
@@ -730,7 +723,6 @@ class LachstoppCard extends HTMLElement {
     if (this._spin) this._spin.pause();
     $("h2").textContent = this._config.title;
     this._el.awake = $(".awake");
-    this._el.hint = $(".hint");
     this._el.awake.addEventListener("click", () => this._toggleAwake());
     this._el.card.addEventListener("click", (event) => {
       if (!this._el.awake.contains(event.target) && this._awake && !this._wakeLock) this._syncWakeLock();
