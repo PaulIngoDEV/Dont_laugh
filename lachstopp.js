@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 16;
+const VERSION = 17;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -52,17 +52,25 @@ const STYLE = `
   .player { background: #341b57; border-radius: 14px; padding: 12px 10px 14px; }
   .player b { display: block; overflow-wrap: anywhere; }
   .player.out b { text-decoration: line-through; color: #e0d5f0; }
-  .hearts { display: flex; justify-content: center; gap: 6px; height: 28px; margin: 6px 0 10px; }
-  .heart { position: relative; width: 28px; height: 28px; }
-  .heart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .heart .empty { fill: none; stroke: #a58cc7; stroke-width: 2; }
-  .heart .full { fill: #ff5a66; }
-  .heart.lost .full { opacity: 0; }
+  .faces { display: flex; justify-content: center; gap: 8px; height: 40px; margin: 8px 0 12px; }
+  .face { position: relative; width: 40px; height: 40px; }
+  .face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .face .empty, .face.lost .full { opacity: 0; }
+  .face.lost .empty { opacity: 1; }
+  /* Große Animation beim Verlust eines Lebens, liegt über allem und stört das Tippen nicht. */
+  .boom { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; pointer-events: none;
+    color: #fff; background: rgb(25 10 42 / .82); display: none; z-index: 10; }
+  .boom.show { display: block; }
+  .boom .big { position: absolute; left: 50%; top: 42%; width: min(72vw, 46vh); aspect-ratio: 1; translate: -50% -50%; }
+  .boom .big svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .boom .wave, .boom .bit { position: absolute; left: 50%; top: 42%; opacity: 0; }
+  .boom .wave { width: min(72vw, 46vh); aspect-ratio: 1; translate: -50% -50%; border: 10px solid #ff5a66; border-radius: 50%; box-sizing: border-box; }
+  .boom .bit { width: 22px; height: 22px; margin: -11px; border-radius: 5px; }
+  .boom p { position: absolute; z-index: 1; left: 16px; right: 16px; top: calc(42% + min(40vw, 26vh)); margin: 0; font-size: clamp(1.7rem, 8vw, 3rem); line-height: 1.15; font-weight: 800; overflow-wrap: anywhere; text-shadow: 0 3px 0 #17101f; }
   .strike { position: relative; width: 100%; min-height: 46px; padding: 0 8px; border-radius: 12px; background: #ffb86b; color: #3a2105; font-weight: 700; box-shadow: 0 5px 0 #b87429; }
   .strike:active { transform: translateY(4px); box-shadow: 0 1px 0 #b87429; }
-  .out .strike { background: #5b4180; color: #f6f0ff; box-shadow: 0 5px 0 #21103a; }
-  .out .strike:active { box-shadow: 0 1px 0 #21103a; }
-  .strike:disabled { opacity: .45; cursor: default; }
+  .strike:disabled { opacity: .45; cursor: default; transform: none; box-shadow: 0 5px 0 #b87429; }
+  .out .strike:disabled { opacity: 1; background: none; color: #e0d5f0; box-shadow: none; }
   .awake { width: 100%; min-height: 44px; margin-top: 14px; border-radius: 12px; background: none; color: #e0d5f0; }
   .version { font-size: 0.75rem; color: #e0d5f0; }
   .awake.on { color: #7df0de; }
@@ -74,6 +82,15 @@ const STYLE = `
   .remove { flex: none; width: 48px; min-height: 48px; border-radius: 12px; background: #341b57; font-size: 1.3rem; }
   .add { min-height: 48px; border-radius: 12px; background: none; border: 2px dashed #b79bdb; }
 `;
+
+// Lachender Smiley = Leben, grauer mit zugenähtem Mund = verlorenes Leben
+const LAUGHING = `<svg class="full" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#f2cf63"/>
+  <path d="M8 58A46 46 0 0 0 92 58A44 40 0 0 1 8 58Z" fill="#d9a93a"/>
+  <path d="M20 42Q30 26 40 42M60 42Q70 26 80 42" fill="none" stroke="#3a2105" stroke-width="7" stroke-linecap="round"/>
+  <path d="M22 54H78C78 74 66 84 50 84S22 74 22 54Z" fill="#3a2105"/><path d="M34 76C38 68 62 68 66 76C61 82 56 84 50 84S39 82 34 76Z" fill="#ff5a66"/></svg>`;
+const SILENCED = `<svg class="empty" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#6f5a8f"/>
+  <g fill="none" stroke="#251338" stroke-width="7" stroke-linecap="round"><path d="M24 30L40 44M40 30L24 44M60 30L76 44M76 30L60 44"/>
+  <path d="M28 68H72M38 61V75M50 61V75M62 61V75" stroke-width="5"/></g></svg>`;
 
 const pickSound = (...choices) => {
   const choice = choices.find((c) => c !== undefined && c !== null);
@@ -197,6 +214,7 @@ class LachstoppCard extends HTMLElement {
   disconnectedCallback() {
     clearInterval(this._interval);
     clearTimeout(this._endTimer);
+    this._hideBoom();
     document.removeEventListener("visibilitychange", this._onVisible);
     this._syncWakeLock();
     clearTimeout(this._confirmTimer);
@@ -290,6 +308,7 @@ class LachstoppCard extends HTMLElement {
       s.names = s.names.map((name) => name.trim()).filter(Boolean);
       s.lives = s.names.map(() => LIVES);
     }
+    this._hideBoom();
     s.phase = "countdown";
     s.startAt = Date.now() + this._config.countdown * 1000;
     // Der Startsound läuft schon zum Countdown, der erste Piepton entfällt dafür.
@@ -321,21 +340,18 @@ class LachstoppCard extends HTMLElement {
 
   _tapPlayer(index) {
     const s = this._state;
-    if (s.phase === "ready" || s.phase === "countdown") return;
-    const lost = s.lives[index] > 0;
-    s.lives[index] = lost ? s.lives[index] - 1 : LIVES;
-    if (lost) {
-      this._playSound("life");
-      if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
-      this._dropHeart(index);
-    }
+    if (!["running", "buzzed"].includes(s.phase) || s.lives[index] <= 0) return;
+    // Kurze Sperre, damit ein Doppeltipp nicht zwei Leben kostet.
+    const now = Date.now();
+    if (now - (this._lastStrike?.[index] || 0) < 900) return;
+    this._lastStrike = { ...this._lastStrike, [index]: now };
+    s.lives[index] -= 1;
+    this._playSound("life");
+    if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
+    this._loseLife(index);
+    // Nur noch eine Person übrig: Spiel vorbei (allein gespielt: wenn alle Leben weg sind).
     const alive = s.lives.filter((n) => n > 0).length;
-    if (s.phase !== "over" && this._players.length > 1 && alive <= 1) return this._finish(1000);
-    // Korrektur nach Spielende: Es sind wieder mehrere im Spiel und es ist noch Zeit übrig.
-    if (s.phase === "over" && alive > 1 && s.remaining > 0) {
-      clearTimeout(this._endTimer);
-      s.phase = "buzzed";
-    }
+    if (alive <= (this._players.length > 1 ? 1 : 0)) return this._finish(2300);
     this._save();
     this._update();
   }
@@ -379,6 +395,8 @@ class LachstoppCard extends HTMLElement {
     clearTimeout(this._endTimer);
     clearTimeout(this._confirmTimer);
     this._confirming = false;
+    this._lastStrike = {};
+    this._hideBoom();
     this._state = this._fresh(this._state.names);
     this._save();
     this._renderPlayers();
@@ -566,13 +584,14 @@ class LachstoppCard extends HTMLElement {
         <div class="stage"><div class="rays"></div><button class="buzzer" type="button"></button></div>
         <button class="gong" type="button">Gong<i></i><i></i><i></i></button>
         <div class="players"></div>
+        <div class="boom" popover="manual" aria-hidden="true"></div>
         <button class="awake" type="button"></button>
         <div class="version">Version ${VERSION}</div>
       </ha-card>`;
     const $ = (sel) => this.shadowRoot.querySelector(sel);
     this._el = {
       card: $("ha-card"), reset: $(".reset"), time: $(".time"), fill: $(".fill"),
-      bg: $(".bg"), status: $(".status"), buzzer: $(".buzzer"),
+      bg: $(".bg"), boom: $(".boom"), status: $(".status"), buzzer: $(".buzzer"),
     };
     // Die Strahlen drehen sich, solange der Timer läuft.
     const rays = $(".rays");
@@ -620,42 +639,112 @@ class LachstoppCard extends HTMLElement {
       const label = document.createElement("b");
       label.textContent = name;
       const row = document.createElement("div");
-      row.className = "hearts";
+      row.className = "faces";
       row.setAttribute("role", "img");
-      const shape = "M12 21C5 15 2 11.500 2 7.800A5.300 5.300 0 0 1 12 5.500A5.300 5.300 0 0 1 22 7.800C22 11.500 19 15 12 21Z";
-      const hearts = Array.from({ length: LIVES }, () => {
-        const heart = document.createElement("span");
-        heart.className = "heart";
-        heart.innerHTML = `<svg class="empty" viewBox="0 0 24 24"><path d="${shape}"/></svg><svg class="full" viewBox="0 0 24 24"><path d="${shape}"/></svg>`;
-        row.append(heart);
-        return heart;
+      const faces = Array.from({ length: LIVES }, () => {
+        const face = document.createElement("span");
+        face.className = "face";
+        face.innerHTML = SILENCED + LAUGHING;
+        row.append(face);
+        return face;
       });
       const button = document.createElement("button");
       button.type = "button";
       button.addEventListener("click", () => this._tapPlayer(i));
       box.append(label, row, button);
       list.append(box);
-      return { box, row, hearts, button, name };
+      return { box, row, faces, button, name };
     });
   }
 
-  // Leben gestrichen: Das Herz platzt und fällt herunter, die Karte zuckt.
-  _dropHeart(index) {
-    const { box, hearts, button } = this._el.players[index];
-    const full = hearts[this._state.lives[index]].querySelector(".full");
-    if (!full.animate) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      full.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500 });
+  // Leben gestrichen: kleiner Smiley verstummt, dazu die große Animation.
+  _loseLife(index) {
+    const { box, faces, name } = this._el.players[index];
+    const left = this._state.lives[index];
+    if (box.animate && !this._calm()) {
+      box.animate([0, -7, 7, -5, 4, -2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 450 });
+      faces[left].querySelector(".empty").animate(
+        [{ transform: "scale(0) rotate(-90deg)" }, { transform: "scale(1.35)", offset: 0.6 }, { transform: "scale(1)" }],
+        { duration: 600, easing: "ease-out" });
+    }
+    this._boom(left ? `${name} verliert ein Leben!` : `${name} ist raus!`);
+  }
+
+  _calm() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  _hideBoom() {
+    clearTimeout(this._boomTimer);
+    const boom = this._el && this._el.boom;
+    if (!boom) return;
+    if (boom.matches(".show") && boom.hidePopover) try { boom.hidePopover(); } catch (e) { /* war schon zu */ }
+    boom.classList.remove("show");
+    boom.replaceChildren();
+  }
+
+  // Der Smiley springt groß ins Bild, lacht, platzt und fällt stumm herunter.
+  _boom(text) {
+    this._hideBoom();
+    const boom = this._el.boom;
+    if (!boom.animate) return;
+    const add = (className, html = "") => {
+      const el = document.createElement("div");
+      el.className = className;
+      el.innerHTML = html;
+      boom.append(el);
+      return el;
+    };
+    const calm = this._calm();
+    const total = 2500;
+    const burst = 1000;
+    const wave = calm ? [] : [add("wave"), add("wave")];
+    const big = add("big", SILENCED + LAUGHING);
+    const label = document.createElement("p");
+    label.textContent = text;
+    boom.append(label);
+    boom.classList.add("show");
+    if (boom.showPopover) try { boom.showPopover(); } catch (e) { /* dann per z-index */ }
+    this._boomTimer = setTimeout(() => this._hideBoom(), total);
+    boom.animate([{ opacity: 0 }, { opacity: 1, offset: 0.06 }, { opacity: 1, offset: 0.86 }, { opacity: 0 }], { duration: total, fill: "both" });
+    const [mute, laugh] = big.children;
+    if (calm) {
+      laugh.style.opacity = 0;
       return;
     }
-    full.animate([
-      { opacity: 1, transform: "scale(1)" },
-      { opacity: 1, transform: "scale(1.9) rotate(-12deg)", offset: 0.3 },
-      { opacity: 1, transform: "scale(1.5) rotate(10deg)", offset: 0.45 },
-      { opacity: 0, transform: "translateY(75px) scale(.5) rotate(70deg)" },
-    ], { duration: 900, easing: "ease-in-out" });
-    box.animate([0, -7, 7, -5, 4, -2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 450 });
-    button.animate([{ backgroundColor: "#ff5a66" }, { backgroundColor: "#ff5a66", offset: 0.5 }, {}], { duration: 700 });
+    const at = (time) => time / total;
+    big.animate([
+      { transform: "scale(0) rotate(-200deg)", easing: "cubic-bezier(.2,.9,.3,1.3)" },
+      { transform: "scale(1)", offset: at(380) },
+      ...[1, 2, 3, 4, 5, 6].map((n) => ({
+        transform: `translateY(${n % 2 ? -5 : 3}%) rotate(${n % 2 ? -8 : 8}deg) scale(${1 + n * 0.03})`, offset: at(380 + n * 90) })),
+      { transform: "scale(1.45)", offset: at(burst), easing: "ease-out" },
+      { transform: "scale(.92)", offset: at(burst + 160) },
+      { transform: "scale(1)", offset: at(burst + 300) },
+      { transform: "scale(1) rotate(-6deg)", offset: at(1750), easing: "cubic-bezier(.6,0,.9,.5)" },
+      { transform: "translateY(110vh) rotate(80deg)" },
+    ], { duration: total, fill: "both" });
+    laugh.animate([{ opacity: 1 }, { opacity: 1, offset: at(burst) }, { opacity: 0, offset: at(burst + 40) }, { opacity: 0 }], { duration: total, fill: "both" });
+    mute.animate([{ opacity: 0 }, { opacity: 0, offset: at(burst - 20) }, { opacity: 1, offset: at(burst) }, { opacity: 1 }], { duration: total, fill: "both" });
+    wave.forEach((el, i) => el.animate([{ opacity: 1, transform: "scale(.7)" }, { opacity: 0, transform: "scale(2.8)" }],
+      { duration: 800, delay: burst + i * 170, easing: "ease-out" }));
+    const colors = ["#f2cf63", "#ff5a66", "#35d0ba", "#ffffff"];
+    const reach = Math.max(window.innerWidth, window.innerHeight) * 0.5;
+    for (let i = 0; i < 28; i++) {
+      const bit = add("bit");
+      bit.style.background = colors[i % colors.length];
+      const angle = (i / 28) * 2 * Math.PI + Math.random() * 0.2;
+      const far = reach * (0.55 + Math.random() * 0.45);
+      const x = Math.cos(angle) * far;
+      const y = Math.sin(angle) * far;
+      bit.animate([
+        { opacity: 1, transform: "translate(0, 0) scale(1.5)" },
+        { opacity: 1, transform: `translate(${x * 0.8}px, ${y * 0.8}px) rotate(300deg)`, offset: 0.5 },
+        { opacity: 0, transform: `translate(${x}px, ${y + 180}px) rotate(620deg) scale(.5)` },
+      ], { duration: 1200, delay: burst, easing: "ease-out" });
+    }
+    label.animate([{ transform: "scale(0)" }, { transform: "scale(1.15)", offset: 0.6 }, { transform: "scale(1)" }],
+      { duration: 380, delay: burst, easing: "ease-out", fill: "backwards" });
   }
 
   _nameRow(name, index) {
@@ -778,14 +867,14 @@ class LachstoppCard extends HTMLElement {
     this._setText(this._el.status, this._statusText());
     this._setText(this._el.reset, this._confirming ? "Wirklich?" : s.phase === "countdown" ? "Abbrechen" : "Neu");
     this._setText(this._el.buzzer, { ready: "START", countdown: s.startAt ? String(this._countdownLeft()) : "", running: "GELACHT!", buzzed: "WEITER", over: "NEUES SPIEL" }[s.phase]);
-    this._el.players.forEach(({ box, row, hearts, button, name }, i) => {
+    this._el.players.forEach(({ box, row, faces, button, name }, i) => {
       const n = s.lives[i];
       box.className = `player${n ? "" : " out"}`;
-      hearts.forEach((heart, k) => heart.classList.toggle("lost", k >= n));
+      faces.forEach((face, k) => face.classList.toggle("lost", k >= n));
       row.setAttribute("aria-label", n === 1 ? "1 Leben" : `${n} Leben`);
       button.className = "strike";
-      button.disabled = s.phase === "countdown";
-      const text = n ? "Leben streichen" : "Zurückholen";
+      button.disabled = n === 0 || !["running", "buzzed"].includes(s.phase);
+      const text = n ? "Leben streichen" : "Raus";
       this._setText(button, text);
       button.setAttribute("aria-label", `${name}: ${text}`);
     });
