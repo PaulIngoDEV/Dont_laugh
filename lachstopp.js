@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 25;
+const VERSION = 26;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -110,10 +110,13 @@ const STYLE = `
   .strike svg { width: 32px; height: 32px; margin-top: -3px; }
   .strike .gone { display: none; }
   .strike:active { transform: scale(.93); background: radial-gradient(circle at 38% 24%, #f0594e 0, #c91829 46%, #9c0c1f 100%); box-shadow: inset 0 -1px 0 #860a1b, 0 0 0 4px #d5cce2, 0 0 0 8px #58476f, 0 3px 0 8px #17101f; }
-  .strike:disabled { opacity: .45; cursor: default; transform: none; }
-  .out .strike svg { display: none; }
+  /* Gesperrt, solange nicht gebuzzert wurde: grau mit Schloss */
+  .strike:disabled { cursor: default; transform: none; color: #e0d5f0; background: #4a3a63; box-shadow: inset 0 -4px 0 #35274a, 0 0 0 3px #8d7fa3, 0 0 0 7px #58476f, 0 4px 0 7px #17101f; }
+  .strike .lock, .strike:disabled .mute { display: none; }
+  .strike:disabled .lock { display: block; }
+  .out .strike .lock.lock { display: none; }
   .out .strike .gone { display: inline; }
-  .out .strike:disabled { opacity: 1; color: #e0d5f0; background: #4a3a63; box-shadow: inset 0 2px 0 #35274a, 0 0 0 3px #8d7fa3, 0 0 0 7px #58476f, 0 4px 0 7px #17101f; }
+  .out .strike:disabled { box-shadow: inset 0 2px 0 #35274a, 0 0 0 3px #8d7fa3, 0 0 0 7px #58476f, 0 4px 0 7px #17101f; }
   /* Schalter: Display anlassen. Gestrichelt = gewünscht, aber noch nicht aktiv */
   .awake { display: flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0; background: none; font-size: .9rem; }
   .awake i { position: relative; box-sizing: border-box; width: 46px; height: 28px; border: 2px solid #b79bdb; border-radius: 14px; background: #341b57; transition: background .2s; }
@@ -151,7 +154,9 @@ const FRAME = `<svg class="frame" viewBox="0 0 220 186" aria-hidden="true"><path
 const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="4.4">${[0, 45, 90, 135].map((turn) => `<path d="M12 1.5V6M12 18V22.5" transform="rotate(${turn} 12 12)"/>`).join("")}</g><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="4"/></svg>`;
 
 // Bild auf dem kleinen Buzzer: stummer Smiley in Weiß
-const MUTE = `<svg viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"><circle cx="16" cy="16" r="13"/><path d="M8.8 10.2L13 14.4M13 10.2L8.8 14.4M19 10.2L23.2 14.4M23.2 10.2L19 14.4"/><path d="M9.5 21H22.5M13 18.8V23.2M19 18.8V23.2" stroke-width="2.2"/></g></svg>`;
+const MUTE = `<svg class="mute" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"><circle cx="16" cy="16" r="13"/><path d="M8.8 10.2L13 14.4M13 10.2L8.8 14.4M19 10.2L23.2 14.4M23.2 10.2L19 14.4"/><path d="M9.5 21H22.5M13 18.8V23.2M19 18.8V23.2" stroke-width="2.2"/></g></svg>`;
+
+const LOCK = `<svg class="lock" viewBox="0 0 32 32" aria-hidden="true"><path d="M10.5 15V11A5.5 5.5 0 0 1 21.5 11V15" fill="none" stroke="#e0d5f0" stroke-width="3"/><rect x="7" y="14" width="18" height="13" rx="3" fill="#e0d5f0"/><path d="M16 19V22.5" stroke="#4a3a63" stroke-width="3" stroke-linecap="round"/></svg>`;
 
 // Teile der Gong-Animation: schwindelige Augen, Sterne, Schlägel
 const EYE = `<svg class="eye" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#fff"/><path d="M20 20C22 17 26 20 24 24S14 27 13 20S20 9 27 13S34 26 27 31" fill="none" stroke="#3a2c05" stroke-width="3.5" stroke-linecap="round"/></svg>`;
@@ -450,7 +455,7 @@ class LachstoppCard extends HTMLElement {
 
   _tapPlayer(index) {
     const s = this._state;
-    if (!["running", "buzzed"].includes(s.phase) || s.lives[index] <= 0) return;
+    if (s.phase !== "buzzed" || s.lives[index] <= 0) return; // erst nach dem Buzzern
     // Kurze Sperre, damit ein Doppeltipp nicht zwei Leben kostet.
     const now = Date.now();
     if (now - (this._lastStrike?.[index] || 0) < 900) return;
@@ -759,7 +764,7 @@ class LachstoppCard extends HTMLElement {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "strike";
-      button.innerHTML = `${MUTE}<span class="gone">Raus</span>`;
+      button.innerHTML = `${MUTE}${LOCK}<span class="gone">Raus</span>`;
       button.addEventListener("click", () => this._tapPlayer(i));
       box.append(label, row, button);
       list.append(box);
@@ -1132,8 +1137,9 @@ class LachstoppCard extends HTMLElement {
       box.className = `player${n ? "" : " out"}`;
       faces.forEach((face, k) => face.classList.toggle("lost", k >= n));
       row.setAttribute("aria-label", n === 1 ? "1 Leben" : `${n} Leben`);
-      button.disabled = n === 0 || !["running", "buzzed"].includes(s.phase);
-      const text = n ? "Leben streichen" : "Raus";
+      const locked = s.phase !== "buzzed";
+      button.disabled = n === 0 || locked;
+      const text = !n ? "Raus" : locked ? "Gesperrt" : "Leben streichen";
       button.title = text;
       button.setAttribute("aria-label", `${name}: ${text}`);
     });
