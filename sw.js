@@ -16,7 +16,10 @@ self.addEventListener("fetch", (event) => {
 
 async function answer(request) {
   const cache = await caches.open(CACHE);
-  const key = request.mode === "navigate" ? "./" : request;
+  // Nur die Startseite selbst unter "./" ablegen, nicht z. B. ein direkt geöffnetes Bild.
+  const home = new URL("./", self.location).pathname;
+  const isHome = request.mode === "navigate" && [home, `${home}index.html`].includes(new URL(request.url).pathname);
+  const key = isHome ? "./" : request;
   const cached = await cache.match(key);
   const network = fetch(request.url, { cache: "no-cache" }).then((response) => {
     if (response.ok) cache.put(key, response.clone());

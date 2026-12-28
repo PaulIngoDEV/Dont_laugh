@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 19;
+const VERSION = 20;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -233,6 +233,7 @@ class LachstoppCard extends HTMLElement {
     this._key = `lachstopp:${this._config.title}`;
     // Pieptöne würden einen eigenen Startsound stören, deshalb dann nur auf Wunsch.
     this._beeps = config.countdown_beeps === undefined ? !pickSound(config.sound_start, SOUNDS.start) : !!config.countdown_beeps;
+    const before = this._sounds || {};
     this._sounds = {
       start: pickSound(config.sound_start, SOUNDS.start),
       stop: pickSound(config.sound_stop, config.sound_url, SOUNDS.stop), // sound_url: Name aus älteren Versionen
@@ -241,8 +242,11 @@ class LachstoppCard extends HTMLElement {
       life: pickSound(config.sound_life, SOUNDS.life),
     };
     Object.values(this._audio || {}).forEach((audio) => audio.pause());
-    this._audio = {};
-    this._state = this._load() || this._fresh();
+    // Unveränderte Sounds behalten, sonst ginge die Freischaltung durch das Antippen verloren.
+    this._audio = Object.fromEntries(Object.entries(this._audio || {}).filter(([kind]) => before[kind] === this._sounds[kind]));
+    // Bei anderer Spielzeit beginnt ein neues Spiel, die eingetragenen Namen bleiben aber stehen.
+    const names = this._state && this._state.defaults === this._defaultsKey ? this._state.names : undefined;
+    this._state = this._load() || this._fresh(names);
     this._awake = config.keep_awake !== false;
     try {
       const saved = localStorage.getItem(`${this._key}:display`);
@@ -411,6 +415,8 @@ class LachstoppCard extends HTMLElement {
   }
 
   _press() {
+    // Kurze Sperre nach Stopp und Spielende, damit ein zweiter Druck nicht gleich weiterspielt oder das Ergebnis löscht.
+    if (Date.now() < (this._lockUntil || 0)) return;
     const s = this._state;
     if (s.endAt && this._remaining() <= 0) return this._finish();
     if (s.phase === "over") return this._reset();
@@ -420,6 +426,7 @@ class LachstoppCard extends HTMLElement {
     this._playSound("stop");
     this._flashRed();
     s.phase = "buzzed";
+    this._lockUntil = Date.now() + 1000;
     if (this._config.pause_on_buzz) {
       s.remaining = this._remaining();
       s.endAt = null;
@@ -453,6 +460,7 @@ class LachstoppCard extends HTMLElement {
     s.endAt = null;
     s.startAt = null;
     s.phase = "over";
+    this._lockUntil = Date.now() + 1000;
     clearTimeout(this._endTimer);
     if (soundDelay) this._endTimer = setTimeout(() => this._playSound("end"), soundDelay);
     else this._playSound("end");
@@ -486,6 +494,7 @@ class LachstoppCard extends HTMLElement {
     clearTimeout(this._confirmTimer);
     this._confirming = false;
     this._lastStrike = {};
+    this._lockUntil = 0;
     this._hideBoom();
     this._state = this._fresh(this._state.names);
     this._save();
