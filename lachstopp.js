@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 12;
+const VERSION = 13;
 const LIVES = 2;
 
 // Standard-Sounds. Groß- und Kleinschreibung muss zur Datei in /config/www/ passen.
@@ -9,6 +9,8 @@ const SOUNDS = {
   start: "/local/lol_start.mp3", // läuft ab Beginn des Countdowns, bei START und WEITER
   stop: "/local/Ente.mp3",
   end: "/local/ende.mp3",
+  gong: "builtin",
+  life: "builtin", // wenn jemand ein Leben verliert
 };
 
 const STYLE = `
@@ -30,6 +32,8 @@ const STYLE = `
   .last .fill { background: #ffb86b; }
   .buzzed .buzzer { background: #ffb86b; color: #3a2105; box-shadow: 0 12px 0 #b87429; }
   .buzzed .buzzer:active { box-shadow: 0 3px 0 #b87429; }
+  .gong { display: block; width: min(62vw, 210px); min-height: 52px; margin: 0 auto 18px; border-radius: 26px; background: #f2cf63; color: #3a2c05; font-weight: 800; box-shadow: 0 5px 0 #a88a2c; }
+  .gong:active { transform: translateY(4px); box-shadow: 0 1px 0 #a88a2c; }
   .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
   .player { background: #46305f; border-radius: 12px; padding: 10px; min-height: 56px; }
   .player b { display: block; overflow-wrap: anywhere; }
@@ -60,7 +64,7 @@ const soundField = (name, file) => ({
       mode: "dropdown",
       custom_value: true,
       options: [
-        { value: file, label: file.split("/").pop() },
+        ...(file === "builtin" ? [] : [{ value: file, label: file.split("/").pop() }]),
         { value: "builtin", label: "Eingebauter Ton" },
       ],
     },
@@ -88,6 +92,9 @@ class LachstoppCard extends HTMLElement {
       countdown_beeps: "Pieptöne im Countdown",
       sound_stop: "Sound für Stopp",
       sound_end: "Sound für das Spielende",
+      sound_gong: "Sound für den Gong",
+      sound_life: "Sound beim Verlust eines Lebens",
+      flash_seconds: "Rot blinken beim Stopp (Sekunden, 0 = aus)",
       media_player: "Lautsprecher (nur mit eigenen Sounds)",
       keep_awake: "Display anlassen (Vorgabe, in der Karte umschaltbar)",
       pause_on_buzz: "Timer beim Buzzern anhalten",
@@ -102,6 +109,9 @@ class LachstoppCard extends HTMLElement {
         { name: "countdown_beeps", selector: { boolean: {} } },
         soundField("sound_stop", SOUNDS.stop),
         soundField("sound_end", SOUNDS.end),
+        soundField("sound_gong", SOUNDS.gong),
+        soundField("sound_life", SOUNDS.life),
+        { name: "flash_seconds", default: 6, selector: { number: { min: 0, max: 30, mode: "box" } } },
         { name: "media_player", selector: { entity: { domain: "media_player" } } },
         { name: "keep_awake", default: true, selector: { boolean: {} } },
         { name: "pause_on_buzz", default: true, selector: { boolean: {} } },
@@ -133,6 +143,8 @@ class LachstoppCard extends HTMLElement {
       start: pickSound(config.sound_start, SOUNDS.start),
       stop: pickSound(config.sound_stop, config.sound_url, SOUNDS.stop), // sound_url: Name aus älteren Versionen
       end: pickSound(config.sound_end, SOUNDS.end),
+      gong: pickSound(config.sound_gong, SOUNDS.gong),
+      life: pickSound(config.sound_life, SOUNDS.life),
     };
     Object.values(this._audio || {}).forEach((audio) => audio.pause());
     this._audio = {};
@@ -160,6 +172,7 @@ class LachstoppCard extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._interval);
+    clearTimeout(this._endTimer);
     document.removeEventListener("visibilitychange", this._onVisible);
     this._syncWakeLock();
     clearTimeout(this._confirmTimer);
@@ -285,22 +298,30 @@ class LachstoppCard extends HTMLElement {
   _tapPlayer(index) {
     const s = this._state;
     if (s.phase === "ready" || s.phase === "countdown") return;
-    s.lives[index] = s.lives[index] > 0 ? s.lives[index] - 1 : LIVES;
+    const lost = s.lives[index] > 0;
+    s.lives[index] = lost ? s.lives[index] - 1 : LIVES;
+    if (lost) this._playSound("life");
     const alive = s.lives.filter((n) => n > 0).length;
-    if (s.phase !== "over" && this._players.length > 1 && alive <= 1) return this._finish();
+    if (s.phase !== "over" && this._players.length > 1 && alive <= 1) return this._finish(1000);
     // Korrektur nach Spielende: Es sind wieder mehrere im Spiel und es ist noch Zeit übrig.
-    if (s.phase === "over" && alive > 1 && s.remaining > 0) s.phase = "buzzed";
+    if (s.phase === "over" && alive > 1 && s.remaining > 0) {
+      clearTimeout(this._endTimer);
+      s.phase = "buzzed";
+    }
     this._save();
     this._update();
   }
 
-  _finish() {
+  // soundDelay: Der Schlusston wartet, bis der Ton für das letzte Leben verklungen ist.
+  _finish(soundDelay = 0) {
     const s = this._state;
     s.remaining = this._remaining();
     s.endAt = null;
     s.startAt = null;
     s.phase = "over";
-    this._playSound("end");
+    clearTimeout(this._endTimer);
+    if (soundDelay) this._endTimer = setTimeout(() => this._playSound("end"), soundDelay);
+    else this._playSound("end");
     if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 600]);
     this._save();
     this._update();
@@ -327,6 +348,7 @@ class LachstoppCard extends HTMLElement {
 
   _reset() {
     if (this._state.phase === "countdown") this._stopSounds();
+    clearTimeout(this._endTimer);
     clearTimeout(this._confirmTimer);
     this._confirming = false;
     this._state = this._fresh(this._state.names);
@@ -406,6 +428,23 @@ class LachstoppCard extends HTMLElement {
     });
   }
 
+  // Angeschlagener Ton, der sofort da ist und langsam ausklingt
+  _ring(frequency, volume, length) {
+    const ctx = this._context();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.setValueAtTime(frequency * 1.02, t);
+    osc.frequency.exponentialRampToValueAtTime(frequency, t + 0.25);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + length + 0.02);
+  }
+
   _synth(kind) {
     if (kind === "start") {
       // Kurz, kurz, lang und aufsteigend
@@ -416,6 +455,14 @@ class LachstoppCard extends HTMLElement {
       // Drei Schläge abwärts, dann ein langer Schlussakkord
       [523, 415, 330].forEach((f, i) => this._tone("triangle", f, f * 0.98, i * 0.35, 0.32, 0.4));
       [131, 262, 330, 392].forEach((f) => this._tone("triangle", f, f * 0.99, 1.1, 1.8, 0.2));
+    } else if (kind === "gong") {
+      // Tiefer Grundton mit schrägen Obertönen, die unterschiedlich lange nachklingen
+      [[98, 0.4, 4], [146, 0.22, 3.2], [207, 0.2, 2.6], [271, 0.14, 2], [389, 0.1, 1.3], [562, 0.06, 0.7]]
+        .forEach(([f, volume, length]) => this._ring(f, volume, length));
+    } else if (kind === "life") {
+      // Zwei Töne, die nach unten wegrutschen
+      this._tone("triangle", 494, 370, 0, 0.22, 0.4);
+      this._tone("triangle", 370, 139, 0.26, 0.5, 0.4);
     } else {
       // Tief und schnarrend
       this._tone("sawtooth", 196, 165, 0, 0.6, 0.22);
@@ -488,6 +535,7 @@ class LachstoppCard extends HTMLElement {
         <div class="bar"><div class="fill"></div></div>
         <div class="status" aria-live="polite"></div>
         <button class="buzzer" type="button"></button>
+        <button class="gong" type="button">Gong</button>
         <div class="players"></div>
         <button class="awake" type="button"></button>
         <div class="version">Version ${VERSION}</div>
@@ -502,6 +550,10 @@ class LachstoppCard extends HTMLElement {
     this._el.awake.addEventListener("click", () => this._toggleAwake());
     this._el.card.addEventListener("click", (event) => {
       if (event.target !== this._el.awake && this._awake && !this._wakeLock) this._syncWakeLock();
+    });
+    $(".gong").addEventListener("click", () => {
+      if (navigator.vibrate) navigator.vibrate(60);
+      this._playSound("gong");
     });
     this._el.reset.addEventListener("click", () => this._askReset());
     this._el.buzzer.addEventListener("click", () => this._press());
@@ -604,7 +656,7 @@ class LachstoppCard extends HTMLElement {
   _flashRed() {
     if (this._flash) this._flash.cancel();
     const card = this._el.card;
-    const seconds = Number(this._config.flash_seconds ?? 3);
+    const seconds = Number(this._config.flash_seconds ?? 6);
     if (!card.animate || !(seconds > 0)) return;
     const red = "#c8102e";
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

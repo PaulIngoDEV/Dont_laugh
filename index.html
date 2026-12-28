@@ -55,7 +55,7 @@
 
 <script src="lachstopp.js"></script>
 <script>
-const KINDS = { start: "Start und Weiter", stop: "Stopp (jemand lacht)", end: "Spielende" };
+const KINDS = { start: "Start und Weiter", stop: "Stopp (jemand lacht)", end: "Spielende", gong: "Gong", life: "Leben verloren" };
 const LIMITS = { minutes: [1, 120], countdown: [0, 60], flash: [0, 30] };
 const options = { minutes: 20, countdown: 5, flash: 6 };
 const files = {}; // je Sound: { name, url }
@@ -92,6 +92,7 @@ function apply() {
     type: "custom:lachstopp-card", title: "Lachstopp",
     minutes: options.minutes, countdown: options.countdown, flash_seconds: options.flash,
     sound_start: sound("start"), sound_stop: sound("stop"), sound_end: sound("end"),
+    sound_gong: sound("gong"), sound_life: sound("life"),
   });
 }
 
