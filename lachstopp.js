@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 26;
+const VERSION = 27;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -86,7 +86,12 @@ const STYLE = `
   .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); gap: 10px; }
   .player { background: #341b57; border-radius: 14px; padding: 8px 10px 13px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
   .player b { text-align: left; font-size: .92rem; line-height: 1.2; overflow-wrap: anywhere; }
-  .player.out b { text-decoration: line-through; color: #e0d5f0; }
+  /* Ausgeschieden: Karte ist umgedreht, auf der Rückseite stehen nur Name und Raus-Stempel */
+  .player.out { box-sizing: border-box; min-height: 113px; grid-template-columns: 1fr; align-content: center; justify-items: center; gap: 10px; background: #26133f; }
+  .player.out b { text-align: center; color: #e0d5f0; }
+  .player.out .faces, .player.out .strike { display: none; }
+  .stamp { display: none; padding: 5px 12px; border: 3px solid #ff5a66; border-radius: 8px; color: #ff5a66; font-size: 1.3rem; line-height: 1; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; transform: rotate(-7deg); }
+  .player.out .stamp { display: block; }
   .faces { display: flex; justify-content: center; gap: 3px; }
   .face { position: relative; width: 26px; height: 26px; }
   .face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -108,15 +113,11 @@ const STYLE = `
     box-shadow: inset 0 -4px 0 #860a1b, 0 0 0 3px #d5cce2, 0 0 0 7px #58476f, 0 4px 0 7px #17101f; }
   .strike::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; } /* größere Tippfläche */
   .strike svg { width: 32px; height: 32px; margin-top: -3px; }
-  .strike .gone { display: none; }
   .strike:active { transform: scale(.93); background: radial-gradient(circle at 38% 24%, #f0594e 0, #c91829 46%, #9c0c1f 100%); box-shadow: inset 0 -1px 0 #860a1b, 0 0 0 4px #d5cce2, 0 0 0 8px #58476f, 0 3px 0 8px #17101f; }
   /* Gesperrt, solange nicht gebuzzert wurde: grau mit Schloss */
   .strike:disabled { cursor: default; transform: none; color: #e0d5f0; background: #4a3a63; box-shadow: inset 0 -4px 0 #35274a, 0 0 0 3px #8d7fa3, 0 0 0 7px #58476f, 0 4px 0 7px #17101f; }
   .strike .lock, .strike:disabled .mute { display: none; }
   .strike:disabled .lock { display: block; }
-  .out .strike .lock.lock { display: none; }
-  .out .strike .gone { display: inline; }
-  .out .strike:disabled { box-shadow: inset 0 2px 0 #35274a, 0 0 0 3px #8d7fa3, 0 0 0 7px #58476f, 0 4px 0 7px #17101f; }
   /* Schalter: Display anlassen. Gestrichelt = gewünscht, aber noch nicht aktiv */
   .awake { display: flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0; background: none; font-size: .9rem; }
   .awake i { position: relative; box-sizing: border-box; width: 46px; height: 28px; border: 2px solid #b79bdb; border-radius: 14px; background: #341b57; transition: background .2s; }
@@ -764,9 +765,12 @@ class LachstoppCard extends HTMLElement {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "strike";
-      button.innerHTML = `${MUTE}${LOCK}<span class="gone">Raus</span>`;
+      button.innerHTML = `${MUTE}${LOCK}`;
       button.addEventListener("click", () => this._tapPlayer(i));
-      box.append(label, row, button);
+      const stamp = document.createElement("div");
+      stamp.className = "stamp";
+      stamp.textContent = "Raus";
+      box.append(label, row, button, stamp);
       list.append(box);
       return { box, row, faces, button, name };
     });
@@ -774,15 +778,29 @@ class LachstoppCard extends HTMLElement {
 
   // Leben gestrichen: kleiner Smiley verstummt, dazu die große Animation.
   _loseLife(index) {
-    const { box, faces, name } = this._el.players[index];
+    const player = this._el.players[index];
+    const { box, faces, name } = player;
     const left = this._state.lives[index];
     if (box.animate && !this._calm()) {
       box.animate([0, -7, 7, -5, 4, -2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 450 });
       faces[left].querySelector(".empty").animate(
         [{ transform: "scale(0) rotate(-90deg)" }, { transform: "scale(1.35)", offset: 0.6 }, { transform: "scale(1)" }],
         { duration: 600, easing: "ease-out" });
+      if (!left) this._flipOut(player);
     }
     this._boom(left ? `${name} verliert ein Leben!` : `${name} ist raus!`);
+  }
+
+  // Ausgeschieden: Sobald die große Animation ausblendet, dreht sich die Karte auf die Rückseite.
+  _flipOut(player) {
+    player.flipping = true; // Bis zur halben Drehung bleibt die Vorderseite zu sehen.
+    const turn = (angle, lift) => `perspective(700px) rotateY(${angle}deg) scale(${lift})`;
+    const first = player.box.animate([{ transform: turn(0, 1) }, { transform: turn(90, 1.12) }], { delay: 2300, duration: 300, easing: "ease-in" });
+    first.onfinish = () => {
+      player.flipping = false;
+      this._update();
+      player.box.animate([{ transform: turn(-90, 1.12) }, { transform: turn(14, 1.05), offset: 0.6 }, { transform: turn(-6, 1), offset: 0.82 }, { transform: turn(0, 1) }], { duration: 650, easing: "ease-out" });
+    };
   }
 
   _calm() {
@@ -1132,9 +1150,9 @@ class LachstoppCard extends HTMLElement {
     this._setText(this._el.status, this._statusText());
     this._setText(this._el.reset, this._confirming ? "Wirklich?" : s.phase === "countdown" ? "Abbrechen" : "Neu");
     this._setText(this._el.label, { ready: "START", countdown: s.startAt ? String(this._countdownLeft()) : "", running: Date.now() < (this._goUntil || 0) ? "LOS!" : "GELACHT!", buzzed: "WEITER", over: "NEUES SPIEL" }[s.phase]);
-    this._el.players.forEach(({ box, row, faces, button, name }, i) => {
+    this._el.players.forEach(({ box, row, faces, button, name, flipping }, i) => {
       const n = s.lives[i];
-      box.className = `player${n ? "" : " out"}`;
+      box.className = `player${n || flipping ? "" : " out"}`;
       faces.forEach((face, k) => face.classList.toggle("lost", k >= n));
       row.setAttribute("aria-label", n === 1 ? "1 Leben" : `${n} Leben`);
       const locked = s.phase !== "buzzed";
