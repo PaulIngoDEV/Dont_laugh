@@ -58,13 +58,20 @@
 <script>
 const KINDS = { start: "Start und Weiter", stop: "Stopp (jemand lacht)", end: "Spielende", gong: "Gong", life: "Leben verloren" };
 const LIMITS = { minutes: [1, 120], countdown: [0, 60], flash: [0, 30] };
-const options = { minutes: 20, countdown: 5, flash: 6 };
+const options = { minutes: 20, countdown: 3, flash: 4 };
 const files = {}; // je Sound: { name, url }
 const $ = (id) => document.getElementById(id);
 const card = document.createElement("lachstopp-card");
 let preview = null;
 
-try { Object.assign(options, JSON.parse(localStorage.getItem("lachstopp-app"))); } catch (e) { /* Standardwerte */ }
+try {
+  const saved = JSON.parse(localStorage.getItem("lachstopp-app")) || {};
+  if (!saved.v) { // Bis Version 14 gespeichert: alte Standardwerte durch die neuen ersetzen.
+    if (saved.countdown === 5) delete saved.countdown;
+    if (saved.flash === 6) delete saved.flash;
+  }
+  Object.assign(options, saved, { v: 2 });
+} catch (e) { /* Standardwerte */ }
 
 // --- Sounddateien im Gerätespeicher ---
 function store(mode, action) {

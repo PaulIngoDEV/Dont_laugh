@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 14;
+const VERSION = 15;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -26,19 +26,26 @@ const STYLE = `
   .bar { height: 8px; border-radius: 4px; background: #341b57; overflow: hidden; }
   .fill { height: 100%; width: 100%; background: #35d0ba; }
   .status { min-height: 2.8em; margin: 14px 0 8px; line-height: 1.4; display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
-  .buzzer { width: min(62vw, 210px); aspect-ratio: 1; border-radius: 50%; background: #35d0ba; color: #10302c; font-size: 1.35rem; font-weight: 800; box-shadow: 0 12px 0 #1b8576; margin: 4px 0 26px; user-select: none; -webkit-user-select: none; }
+  .buzzer { width: min(62vw, 210px); aspect-ratio: 1; border-radius: 50%; background: #35d0ba; color: #10302c; font-size: 1.35rem; font-weight: 800; box-shadow: 0 12px 0 #1b8576; margin: 20px 0 42px; user-select: none; -webkit-user-select: none; }
   .buzzer:active { transform: translateY(9px); box-shadow: 0 3px 0 #1b8576; }
   .countdown .buzzer { font-size: 6rem; line-height: 1; font-variant-numeric: tabular-nums; cursor: default; }
   .last .time { color: #ffb86b; }
   .last .fill { background: #ffb86b; }
+  /* Timer läuft: roter Buzzer mit Metallring wie im Logo */
+  .running .buzzer { color: #fff; text-shadow: 0 2px 3px rgb(90 0 15 / .6);
+    background: radial-gradient(circle at 38% 24%, #ff7a6e 0, #e3202f 46%, #b50f25 100%);
+    box-shadow: inset 0 -11px 0 #860a1b, 0 0 0 9px #d5cce2, 0 0 0 20px #3b2f4c, 0 10px 0 20px #17101f; }
+  .running .buzzer:active { transform: scale(.96); background: radial-gradient(circle at 38% 24%, #f0594e 0, #c91829 46%, #9c0c1f 100%);
+    box-shadow: inset 0 -2px 0 #860a1b, 0 0 0 13px #d5cce2, 0 0 0 24px #3b2f4c, 0 10px 0 24px #17101f; }
   .buzzed .buzzer { background: #ffb86b; color: #3a2105; box-shadow: 0 12px 0 #b87429; }
   .buzzed .buzzer:active { box-shadow: 0 3px 0 #b87429; }
-  .gong { display: block; width: min(62vw, 210px); min-height: 52px; margin: 0 auto 18px; border-radius: 26px; background: #f2cf63; color: #3a2c05; font-weight: 800; box-shadow: 0 5px 0 #a88a2c; }
+  .gong { display: block; position: relative; width: min(62vw, 210px); min-height: 52px; margin: 0 auto 18px; border-radius: 26px; background: #f2cf63; color: #3a2c05; font-weight: 800; box-shadow: 0 5px 0 #a88a2c; }
+  .gong i { position: absolute; inset: 0; border: 4px solid #f2cf63; border-radius: inherit; opacity: 0; pointer-events: none; }
   .gong:active { transform: translateY(4px); box-shadow: 0 1px 0 #a88a2c; }
   .bg { position: absolute; inset: 0; z-index: -2; background: ${BACKGROUND}; }
   .stage { position: relative; }
   /* Halb so groß gezeichnet und verdoppelt, das spart beim Drehen Speicher. */
-  .rays { position: absolute; z-index: -1; left: 50%; top: 105px; width: 110vmax; height: 110vmax; margin: -55vmax 0 0 -55vmax; border-radius: 50%; pointer-events: none; will-change: transform; transform: scale(2);
+  .rays { position: absolute; z-index: -1; left: 50%; top: calc(20px + min(62vw, 210px) / 2); width: 110vmax; height: 110vmax; margin: -55vmax 0 0 -55vmax; border-radius: 50%; pointer-events: none; will-change: transform; transform: scale(2);
     background: repeating-conic-gradient(rgb(255 255 255 / .11) 0 14.8deg, transparent 15deg 29.8deg, rgb(255 255 255 / .11) 30deg); }
   /* Als ganze Seite (Web-App): Hintergrund füllt den Bildschirm. */
   .page { overflow: visible; }
@@ -112,7 +119,7 @@ class LachstoppCard extends HTMLElement {
       schema: [
         { name: "title", selector: { text: {} } },
         { name: "minutes", selector: { number: { min: 1, max: 120, mode: "box" } } },
-        { name: "countdown", default: 5, selector: { number: { min: 0, max: 60, mode: "box" } } },
+        { name: "countdown", default: 3, selector: { number: { min: 0, max: 60, mode: "box" } } },
         { name: "players", selector: { text: { multiple: true } } },
         soundField("sound_start", SOUNDS.start),
         { name: "countdown_beeps", selector: { boolean: {} } },
@@ -120,7 +127,7 @@ class LachstoppCard extends HTMLElement {
         soundField("sound_end", SOUNDS.end),
         soundField("sound_gong", SOUNDS.gong),
         soundField("sound_life", SOUNDS.life),
-        { name: "flash_seconds", default: 6, selector: { number: { min: 0, max: 30, mode: "box" } } },
+        { name: "flash_seconds", default: 4, selector: { number: { min: 0, max: 30, mode: "box" } } },
         { name: "media_player", selector: { entity: { domain: "media_player" } } },
         { name: "keep_awake", default: true, selector: { boolean: {} } },
         { name: "pause_on_buzz", default: true, selector: { boolean: {} } },
@@ -138,7 +145,7 @@ class LachstoppCard extends HTMLElement {
   setConfig(config) {
     const minutes = config.minutes === undefined ? 20 : Number(config.minutes);
     if (!(minutes > 0)) throw new Error("minutes muss größer als 0 sein");
-    const countdown = config.countdown === undefined ? 5 : Number(config.countdown);
+    const countdown = config.countdown === undefined ? 3 : Number(config.countdown);
     if (!(countdown >= 0)) throw new Error("countdown darf nicht negativ sein");
     if (config.players && !Array.isArray(config.players)) throw new Error("players muss eine Liste sein");
     this._config = { title: "Lachstopp", pause_on_buzz: true, ...config, minutes, countdown };
@@ -545,7 +552,7 @@ class LachstoppCard extends HTMLElement {
         <div class="bar"><div class="fill"></div></div>
         <div class="status" aria-live="polite"></div>
         <div class="stage"><div class="rays"></div><button class="buzzer" type="button"></button></div>
-        <button class="gong" type="button">Gong</button>
+        <button class="gong" type="button">Gong<i></i><i></i><i></i></button>
         <div class="players"></div>
         <button class="awake" type="button"></button>
         <div class="version">Version ${VERSION}</div>
@@ -572,6 +579,7 @@ class LachstoppCard extends HTMLElement {
     $(".gong").addEventListener("click", () => {
       if (navigator.vibrate) navigator.vibrate(60);
       this._playSound("gong");
+      this._shakeGong();
     });
     this._el.reset.addEventListener("click", () => this._askReset());
     this._el.buzzer.addEventListener("click", () => this._press());
@@ -670,18 +678,35 @@ class LachstoppCard extends HTMLElement {
     return `${intro} ${winners.length > 1 ? "Es gewinnen" : "Es gewinnt"}: ${winners.join(", ")}`;
   }
 
+  // Gong angeschlagen: Er leuchtet auf, schwingt aus und schickt Schallwellen los.
+  _shakeGong() {
+    const gong = this.shadowRoot.querySelector(".gong");
+    if (!gong.animate) return;
+    (this._gongMoves || []).forEach((move) => move.cancel());
+    this._gongMoves = [gong.animate(
+      [{ backgroundColor: "#fffbe6" }, { backgroundColor: "#f2cf63" }], { duration: 700, easing: "ease-out" })];
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const swing = [0, -9, 8, -6, 5, -3, 2, 0].map((x, i) =>
+      ({ transform: `translateX(${x}px) rotate(${x / 4}deg) scale(${i === 1 ? 0.95 : 1})` }));
+    this._gongMoves.push(gong.animate(swing, { duration: 800, easing: "ease-out" }));
+    gong.querySelectorAll("i").forEach((wave, i) => this._gongMoves.push(wave.animate(
+      [{ opacity: 0.9, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.5, 2.3)" }],
+      { duration: 1000, delay: i * 200, easing: "ease-out" })));
+  }
+
   // Rot blinken (flash_seconds) in langsamen Pulsen, damit es kein Flackern wird.
   _flashRed() {
     if (this._flash) this._flash.cancel();
     const card = this._el.bg;
-    const seconds = Number(this._config.flash_seconds ?? 6);
+    const seconds = Number(this._config.flash_seconds ?? 4);
     if (!card.animate || !(seconds > 0)) return;
+    const pulses = Math.max(1, Math.round(seconds / 0.75));
     const red = "#c8102e";
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this._flash = calm
       ? card.animate([{ backgroundColor: red }, { backgroundColor: red }], { duration: seconds * 1000 })
       : card.animate([{ backgroundColor: BACKGROUND }, { backgroundColor: red, offset: 0.25 },
-        { backgroundColor: red, offset: 0.6 }, { backgroundColor: BACKGROUND }], { duration: 750, iterations: Math.max(1, Math.round(seconds / 0.75)) });
+        { backgroundColor: red, offset: 0.6 }, { backgroundColor: BACKGROUND }], { duration: (seconds * 1000) / pulses, iterations: pulses });
   }
 
   _setText(el, text) {
