@@ -35,9 +35,6 @@ try { setBackground(JSON.parse(localStorage.getItem("lachstopp-app")).background
   h2 { margin: 0 0 14px; font-size: 1.25rem; }
   h3 { margin: 22px 0 4px; font-size: 1rem; }
   p { margin: 4px 0 12px; color: #d3c6e4; font-size: .9rem; }
-  .num { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; }
-  .num input { width: 90px; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: #2b1b3d; text-align: right; }
-  .num input:disabled { opacity: .5; }
   #backgrounds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0 0; padding: 0; border: 0; }
   #backgrounds label { position: relative; display: block; text-align: center; font-size: .85rem; cursor: pointer; }
   #backgrounds input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -48,7 +45,20 @@ try { setBackground(JSON.parse(localStorage.getItem("lachstopp-app")).background
   .name { color: #d3c6e4; font-size: .9rem; overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .done { width: 100%; margin-top: 16px; background: #35d0ba; color: #10302c; font-weight: 700; }
-  #info h2 { outline: none; }
+  /* Scrollräder: drei Werte sichtbar, der mittlere gilt */
+  .wheels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; text-align: center; }
+  .wheels span { white-space: nowrap; font-size: clamp(.8rem, 4.1vw, 1rem); }
+  .wheels small { display: block; margin-bottom: 6px; font-size: .8rem; color: #e6dcf2; }
+  .wheel { position: relative; height: 132px; border-radius: 14px; background: #2b1c3c; }
+  .wheel::before { content: ""; position: absolute; inset: 44px 5px; border-radius: 10px; background: #5b3f7d; }
+  .values { position: relative; height: 132px; box-sizing: border-box; padding: 44px 0; overflow-y: scroll; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; outline: none; border-radius: 14px; cursor: ns-resize; user-select: none; -webkit-user-select: none;
+    -webkit-mask-image: linear-gradient(transparent, #000 40%, #000 60%, transparent); mask-image: linear-gradient(transparent, #000 40%, #000 60%, transparent); }
+  .values::-webkit-scrollbar { display: none; }
+  .values div { height: 44px; line-height: 44px; font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; scroll-snap-align: center; }
+  .wheel:has(.values:focus-visible) { box-shadow: 0 0 0 3px #fff; }
+  .wheel.off { opacity: .45; }
+  .wheel.off .values { overflow: hidden; cursor: default; }
+  #settings h2, #info h2 { outline: none; }
   #info ol, #info ul { margin: 6px 0 12px; padding-left: 22px; }
   #info li { margin: 6px 0; }
   #info p { color: #e6dcf2; }
@@ -143,10 +153,12 @@ try { setBackground(JSON.parse(localStorage.getItem("lachstopp-app")).background
 </main></div>
 
 <dialog id="settings" aria-labelledby="settings-title">
-  <h2 id="settings-title">Einstellungen</h2>
-  <label class="num">Spielzeit (Minuten) <input id="minutes" type="number" inputmode="numeric" min="1" max="120"></label>
-  <label class="num">Countdown (Sekunden) <input id="countdown" type="number" inputmode="numeric" min="0" max="60"></label>
-  <label class="num">Rot blinken (Sekunden) <input id="flash" type="number" inputmode="numeric" min="0" max="30"></label>
+  <h2 id="settings-title" tabindex="-1" autofocus>Einstellungen</h2>
+  <div class="wheels">
+    <div><span id="minutes-label">Spielzeit</span><small>Minuten</small><div class="wheel"><div class="values" id="minutes"></div></div></div>
+    <div><span id="countdown-label">Countdown</span><small>Sekunden</small><div class="wheel"><div class="values" id="countdown"></div></div></div>
+    <div><span id="flash-label">Rot blinken</span><small>Sekunden</small><div class="wheel"><div class="values" id="flash"></div></div></div>
+  </div>
   <h3 id="backgrounds-title">Hintergrund</h3>
   <div id="backgrounds" role="radiogroup" aria-labelledby="backgrounds-title"></div>
   <h3>Sounds</h3>
@@ -191,7 +203,7 @@ try { setBackground(JSON.parse(localStorage.getItem("lachstopp-app")).background
   </ul>
   <h3>Hinweise zur Nutzung</h3>
   <ul>
-    <li>Die App blinkt rot, zeigt schnelle Animationen und spielt laute Töne ab. Bei Lichtempfindlichkeit oder Neigung zu epileptischen Anfällen solltet ihr sie nicht verwenden. Das Blinken lässt sich in den Einstellungen mit 0 Sekunden abschalten.</li>
+    <li>Die App blinkt rot, zeigt schnelle Animationen und spielt laute Töne ab. Bei Lichtempfindlichkeit oder Neigung zu epileptischen Anfällen solltet ihr sie nicht verwenden. Das Blinken lässt sich in den Einstellungen auf „Aus“ stellen.</li>
     <li>Nehmt beim Spielen Rücksicht aufeinander. Jede Person kann jederzeit aufhören.</li>
     <li>Verwendet nur eigene Sounds, für die ihr die nötigen Rechte habt.</li>
     <li>Namen, Spielstand, Einstellungen und eigene Sounds speichert die App nur auf diesem Gerät. Beim Aufruf der Webseite verarbeitet der Hosting-Anbieter technische Daten wie die IP-Adresse.</li>
@@ -336,14 +348,75 @@ async function choose(kind, file) {
   }
 }
 
+// --- Scrollräder für Spielzeit, Countdown und Rot blinken ---
+const STEP = 44; // Höhe eines Werts in Pixeln, wie im CSS
+
+function makeWheel(id, unit, one) {
+  const [min, max] = LIMITS[id];
+  const el = $(id);
+  const box = el.parentNode;
+  const clamp = (value) => Math.min(max, Math.max(min, Math.round(value)));
+  const wheel = { value: options[id], locked: false };
+  const show = () => {
+    el.setAttribute("aria-valuenow", wheel.value);
+    el.setAttribute("aria-valuetext", wheel.value === 0 ? "Aus" : wheel.value === 1 ? one : `${wheel.value} ${unit}`);
+  };
+  const turn = (value, behavior) => {
+    if (!wheel.locked) el.scrollTo({ top: (clamp(value) - min) * STEP, behavior });
+  };
+  wheel.read = () => {
+    if (!$("settings").open || wheel.locked) return;
+    wheel.value = clamp(el.scrollTop / STEP + min);
+    show();
+  };
+  wheel.open = (locked) => {
+    wheel.locked = locked;
+    wheel.value = clamp(options[id]);
+    box.classList.toggle("off", locked);
+    el.setAttribute("aria-disabled", String(locked));
+    el.scrollTop = (wheel.value - min) * STEP;
+    show();
+  };
+  for (let value = min; value <= max; value++) {
+    const item = document.createElement("div");
+    item.textContent = value || "Aus";
+    item.setAttribute("aria-hidden", "true");
+    item.addEventListener("click", () => turn(value, "smooth"));
+    el.append(item);
+  }
+  el.tabIndex = 0;
+  el.setAttribute("role", "spinbutton");
+  el.setAttribute("aria-labelledby", `${id}-label`);
+  el.setAttribute("aria-valuemin", min);
+  el.setAttribute("aria-valuemax", max);
+  el.addEventListener("scroll", wheel.read);
+  el.addEventListener("keydown", (event) => {
+    const target = { ArrowUp: wheel.value - 1, ArrowDown: wheel.value + 1, PageUp: wheel.value - 5, PageDown: wheel.value + 5, Home: min, End: max }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    turn(target, "auto");
+  });
+  return wheel;
+}
+
+const wheels = {
+  minutes: makeWheel("minutes", "Minuten", "1 Minute"),
+  countdown: makeWheel("countdown", "Sekunden", "1 Sekunde"),
+  flash: makeWheel("flash", "Sekunden", "1 Sekunde"),
+};
+const readWheels = () => Object.values(wheels).forEach((wheel) => wheel.read());
+$("settings").addEventListener("cancel", readWheels);
+
 card.addEventListener("lachstopp-settings", () => {
   $("note").textContent = "";
-  for (const id in LIMITS) $(id).value = options[id];
   const playing = card._state.phase !== "ready";
-  $("minutes").disabled = playing; // Eine andere Spielzeit würde das laufende Spiel beenden.
   drawBackgrounds();
   drawSounds();
   $("settings").showModal();
+  $("settings").scrollTop = 0;
+  wheels.countdown.open(false);
+  wheels.flash.open(false);
+  wheels.minutes.open(playing); // Eine andere Spielzeit würde das laufende Spiel beenden.
 });
 card.addEventListener("lachstopp-info", () => {
   $("info-minutes").textContent = options.minutes === 1 ? "1 Minute" : `${options.minutes} Minuten`;
@@ -480,13 +553,10 @@ card.addEventListener("lachstopp-intro", showIntro);
 $("info-intro").addEventListener("click", () => { $("info").close(); showIntro(); });
 
 $("info-done").addEventListener("click", () => $("info").close());
-$("done").addEventListener("click", () => $("settings").close());
+$("done").addEventListener("click", () => { readWheels(); $("settings").close(); });
 $("settings").addEventListener("close", () => {
   stopPreview();
-  for (const [id, [min, max]] of Object.entries(LIMITS)) {
-    const value = Math.round($(id).valueAsNumber);
-    if (Number.isFinite(value)) options[id] = Math.min(max, Math.max(min, value));
-  }
+  for (const id in wheels) options[id] = wheels[id].value;
   saveOptions();
   apply();
 });

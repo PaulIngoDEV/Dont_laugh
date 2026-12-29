@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 33;
+const VERSION = 34;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -288,7 +288,9 @@ class LachstoppCard extends HTMLElement {
     this._audio = Object.fromEntries(Object.entries(this._audio || {}).filter(([kind]) => before[kind] === this._sounds[kind]));
     // Bei anderer Spielzeit beginnt ein neues Spiel, die eingetragenen Namen bleiben aber stehen.
     const names = this._state && this._state.defaults === this._defaultsKey ? this._state.names : undefined;
-    this._state = this._load() || this._fresh(names);
+    const saved = this._load();
+    this._state = saved || this._fresh(names);
+    if (!saved && names) this._save(); // sonst wären die Namen nach dem Neuladen weg
     this._awake = config.keep_awake !== false;
     try {
       const saved = localStorage.getItem(`${this._key}:display`);
