@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 30;
+const VERSION = 31;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
