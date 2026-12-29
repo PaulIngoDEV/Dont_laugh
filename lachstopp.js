@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 34;
+const VERSION = 35;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -109,6 +109,17 @@ const STYLE = `
   .player.out .faces, .player.out .strike { display: none; }
   .stamp { display: none; padding: 5px 12px; border: 3px solid #ff5a66; border-radius: 8px; color: #ff5a66; font-size: 1.3rem; line-height: 1; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; transform: rotate(-7deg); }
   .player.out .stamp { display: block; }
+  /* Spiel vorbei: Gewinner golden mit Krone, die anderen treten zurück */
+  .player.winner { position: relative; background: #5a4210; box-shadow: 0 0 0 3px #f2cf63, 0 0 22px 4px rgb(242 207 99 / .55); animation: shine 1.4s ease-in-out infinite alternate; }
+  .player.winner .strike { display: none; }
+  .player.winner .stamp { display: block; grid-column: 1 / -1; justify-self: center; margin: 12px 0; border-color: #f2cf63; color: #f2cf63; }
+  .player .crown { display: none; }
+  .player.winner .crown { display: block; position: absolute; left: -9px; top: -20px; width: 38px; height: 31px; transform: rotate(-16deg); }
+  .player.beaten { opacity: .6; }
+  @keyframes shine { to { box-shadow: 0 0 0 3px #ffe9a3, 0 0 34px 10px rgb(242 207 99 / .8); } }
+  @media (prefers-reduced-motion: reduce) { .player.winner { animation: none; } }
+  .boom .crown { position: absolute; left: 50%; top: 42%; width: min(46vw, 30vh); translate: -50% calc(-50% - min(37vw, 24vh)); }
+  .boom .flake { position: absolute; left: 0; top: 0; width: 11px; height: 18px; border-radius: 2px; opacity: 0; }
   .faces { display: flex; justify-content: center; gap: 3px; }
   .face { position: relative; width: 26px; height: 26px; }
   .face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -181,6 +192,8 @@ const RESTART = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12A7
 const MUTE = `<svg class="mute" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"><circle cx="16" cy="16" r="13"/><path d="M8.8 10.2L13 14.4M13 10.2L8.8 14.4M19 10.2L23.2 14.4M23.2 10.2L19 14.4"/><path d="M9.5 21H22.5M13 18.8V23.2M19 18.8V23.2" stroke-width="2.2"/></g></svg>`;
 
 const LOCK = `<svg class="lock" viewBox="0 0 32 32" aria-hidden="true"><path d="M10.5 15V11A5.5 5.5 0 0 1 21.5 11V15" fill="none" stroke="#e0d5f0" stroke-width="3"/><rect x="7" y="14" width="18" height="13" rx="3" fill="#e0d5f0"/><path d="M16 19V22.5" stroke="#4a3a63" stroke-width="3" stroke-linecap="round"/></svg>`;
+
+const CROWN = `<svg class="crown" viewBox="0 0 76 62" aria-hidden="true"><path d="M8 50L3 17L22 30L38 5L54 30L73 17L68 50Z" fill="#f2cf63" stroke="#a87514" stroke-width="4" stroke-linejoin="round"/><path d="M8 50H68V58H8Z" fill="#e0a92e" stroke="#a87514" stroke-width="4" stroke-linejoin="round"/><circle cx="38" cy="39" r="5" fill="#ff5a66"/><circle cx="20" cy="41" r="4" fill="#35d0ba"/><circle cx="56" cy="41" r="4" fill="#35d0ba"/></svg>`;
 
 // Teile der Gong-Animation: schwindelige Augen, Sterne, Schlägel
 const EYE = `<svg class="eye" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#fff"/><path d="M20 20C22 17 26 20 24 24S14 27 13 20S20 9 27 13S34 26 27 31" fill="none" stroke="#3a2c05" stroke-width="3.5" stroke-linecap="round"/></svg>`;
@@ -493,13 +506,13 @@ class LachstoppCard extends HTMLElement {
     this._loseLife(index);
     // Nur noch eine Person übrig: Spiel vorbei (allein gespielt: wenn alle Leben weg sind).
     const alive = s.lives.filter((n) => n > 0).length;
-    if (alive <= (this._players.length > 1 ? 1 : 0)) return this._finish(2300);
+    if (alive <= (this._players.length > 1 ? 1 : 0)) return this._finish(3250); // erst „ist raus!“ und das Umdrehen der Karte zeigen
     this._save();
     this._update();
   }
 
   // soundDelay: Der Schlusston wartet, bis der Ton für das letzte Leben verklungen ist.
-  _finish(soundDelay = 0) {
+  _finish(delay = 0) {
     const s = this._state;
     s.remaining = this._remaining();
     s.endAt = null;
@@ -507,8 +520,12 @@ class LachstoppCard extends HTMLElement {
     s.phase = "over";
     this._lockUntil = Date.now() + 1000;
     clearTimeout(this._endTimer);
-    if (soundDelay) this._endTimer = setTimeout(() => this._playSound("end"), soundDelay);
-    else this._playSound("end");
+    const end = () => {
+      this._playSound("end");
+      this._celebrate();
+    };
+    if (delay) this._endTimer = setTimeout(end, delay);
+    else end();
     if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 600]);
     this._save();
     this._update();
@@ -847,6 +864,7 @@ class LachstoppCard extends HTMLElement {
       stamp.className = "stamp";
       stamp.textContent = "Raus";
       box.append(label, row, button, stamp);
+      box.insertAdjacentHTML("beforeend", CROWN);
       list.append(box);
       return { box, row, faces, button, name };
     });
@@ -890,6 +908,79 @@ class LachstoppCard extends HTMLElement {
     if (boom.matches(".show") && boom.hidePopover) try { boom.hidePopover(); } catch (e) { /* war schon zu */ }
     boom.classList.remove("show");
     boom.replaceChildren();
+  }
+
+  // Siegerehrung: Gekrönter Smiley, dazu schießt Konfetti aus den Ecken und regnet herunter.
+  _celebrate() {
+    const winners = this._players.filter((_, i) => this._hasWon(i));
+    if (!winners.length || !this._el || !this.isConnected) return;
+    this._hideBoom();
+    const boom = this._el.boom;
+    if (!boom.animate) return;
+    const calm = this._calm();
+    const total = 5000;
+    const list = winners.length > 1 ? `${winners.slice(0, -1).join(", ")} und ${winners[winners.length - 1]}` : winners[0];
+    let text = `${list} ${winners.length > 1 ? "gewinnen!" : "gewinnt!"}`;
+    if (winners.length > 3) text = winners.length === this._players.length ? "Alle gewinnen!" : `${winners.length} haben gewonnen!`;
+    const big = document.createElement("div");
+    big.className = "big";
+    big.innerHTML = LAUGHING;
+    const label = document.createElement("p");
+    label.textContent = text;
+    boom.append(big, label);
+    boom.insertAdjacentHTML("beforeend", CROWN);
+    const crown = boom.lastElementChild;
+    boom.classList.add("show");
+    if (boom.showPopover) try { boom.showPopover(); } catch (e) { /* dann per z-index */ }
+    this._boomTimer = setTimeout(() => this._hideBoom(), total);
+    boom.animate([{ opacity: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }], { duration: total, fill: "both" });
+    if (calm) return;
+
+    big.animate([{ transform: "scale(0) rotate(-160deg)" }, { transform: "scale(1.15) rotate(8deg)", offset: 0.7 }, { transform: "scale(1)" }], { duration: 550, easing: "ease-out", fill: "backwards" });
+    big.animate([{ transform: "rotate(-6deg)" }, { transform: "translateY(-5%) rotate(6deg)" }], { duration: 300, delay: 1100, iterations: Infinity, direction: "alternate", easing: "ease-in-out" });
+    // Die Krone fällt von oben auf den Kopf und federt nach.
+    crown.animate([
+      { transform: "translateY(-90vh) rotate(-50deg)", easing: "ease-in" }, { transform: "translateY(12%) scale(1.15, .8)", offset: 0.55 },
+      { transform: "translateY(-14%) rotate(5deg)", offset: 0.75 }, { transform: "none" }], { duration: 650, delay: 450, fill: "backwards" });
+    crown.animate([{ transform: "rotate(-6deg)" }, { transform: "translateY(-10%) rotate(6deg)" }], { duration: 300, delay: 1100, iterations: Infinity, direction: "alternate", easing: "ease-in-out" });
+    label.animate([{ transform: "scale(0)" }, { transform: "scale(1.2)", offset: 0.6 }, { transform: "scale(1)" }], { duration: 420, delay: 850, easing: "ease-out", fill: "backwards" });
+
+    const colors = ["#f2cf63", "#ff5a66", "#35d0ba", "#ffffff", "#5cc8ff", "#ff9bd2"];
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const random = (from, to) => from + Math.random() * (to - from);
+    const flake = (i) => {
+      const el = document.createElement("div");
+      el.className = "flake";
+      el.style.background = colors[i % colors.length];
+      if (i % 4 === 0) el.style.borderRadius = "50%";
+      boom.append(el);
+      return el;
+    };
+    // Zwei Salven aus den unteren Ecken
+    for (let i = 0; i < 60; i++) {
+      const left = i % 2 === 0;
+      const x = left ? -20 : width + 20;
+      const peak = random(0.08, 0.95) * width;
+      const top = random(0.02, 0.5) * height;
+      const land = peak + (left ? 1 : -1) * random(0, 90);
+      const turn = random(500, 1100);
+      flake(i).animate([
+        { opacity: 1, transform: `translate(${x}px, ${height}px) scale(1.3)`, easing: "cubic-bezier(.1,.7,.4,1)" },
+        { opacity: 1, transform: `translate(${peak}px, ${top}px) rotate(${turn}deg)`, offset: 0.35, easing: "cubic-bezier(.5,0,.9,.6)" },
+        { opacity: 1, transform: `translate(${land}px, ${height + 30}px) rotate(${turn * 2}deg)` },
+      ], { duration: random(2300, 3200), delay: (i < 30 ? 600 : 1500) + random(0, 160) });
+    }
+    // Dazu Konfettiregen von oben
+    for (let i = 0; i < 50; i++) {
+      const x = random(0, width);
+      const sway = random(-70, 70);
+      flake(i).animate([
+        { opacity: 1, transform: `translate(${x}px, -30px)` },
+        { opacity: 1, transform: `translate(${x + sway}px, ${height * 0.5}px) rotate(${random(200, 500)}deg) rotateX(400deg)`, offset: 0.5 },
+        { opacity: 1, transform: `translate(${x - sway * 0.4}px, ${height + 30}px) rotate(${random(500, 900)}deg) rotateX(900deg)` },
+      ], { duration: random(1900, 2900), delay: random(900, 2300) });
+    }
   }
 
   // Der Smiley springt groß ins Bild, lacht, platzt und fällt stumm herunter.
@@ -1001,6 +1092,12 @@ class LachstoppCard extends HTMLElement {
     inputs[inputs.length - 1].focus();
   }
 
+  // Nach Spielende: Wer die meisten Leben hat, gewinnt.
+  _hasWon(index) {
+    const { phase, lives } = this._state;
+    return phase === "over" && lives[index] > 0 && lives[index] === Math.max(...lives);
+  }
+
   _statusText() {
     const s = this._state;
     if (s.phase === "ready") return "Namen eintragen und Buzzer drücken. Dann gilt: nicht lachen!";
@@ -1011,8 +1108,7 @@ class LachstoppCard extends HTMLElement {
         ? "Erwischt! Wer hat gelacht? Kleinen Buzzer drücken, dann den großen."
         : "Erwischt! Weiter geht es mit dem Buzzer.";
     }
-    const best = Math.max(0, ...s.lives);
-    const winners = this._players.filter((_, i) => best > 0 && s.lives[i] === best);
+    const winners = this._players.filter((_, i) => this._hasWon(i));
     const intro = s.remaining > 0 ? "Spiel vorbei!" : "Zeit abgelaufen!";
     if (!winners.length) return intro;
     return `${intro} ${winners.length > 1 ? "Es gewinnen" : "Es gewinnt"}: ${winners.join(", ")}`;
@@ -1230,7 +1326,9 @@ class LachstoppCard extends HTMLElement {
     this._setText(this._el.label, { ready: "START", countdown: s.startAt ? String(this._countdownLeft()) : "", running: Date.now() < (this._goUntil || 0) ? "LOS!" : "GELACHT!", buzzed: "WEITER", over: "NEUES SPIEL" }[s.phase]);
     this._el.players.forEach(({ box, row, faces, button, name, flipping }, i) => {
       const n = s.lives[i];
-      box.className = `player${n || flipping ? "" : " out"}`;
+      const won = this._hasWon(i);
+      box.className = `player${won ? " winner" : n || flipping ? (s.phase === "over" && n ? " beaten" : "") : " out"}`;
+      this._setText(box.querySelector(".stamp"), won ? "Sieg!" : "Raus");
       faces.forEach((face, k) => face.classList.toggle("lost", k >= n));
       row.setAttribute("aria-label", n === 1 ? "1 Leben" : `${n} Leben`);
       const locked = s.phase !== "buzzed";
