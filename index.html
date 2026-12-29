@@ -10,9 +10,20 @@
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<script>
+// Hintergrund schon vor dem ersten Bild setzen, damit beim Öffnen nichts umspringt.
+const BACKGROUNDS = { lila: ["Lila", "#5a3390"], blau: ["Blau", "#1f4a94"], tuerkis: ["Türkis", "#0f5f63"], gruen: ["Grün", "#25613a"],
+  beere: ["Beere", "#8a2459"], rost: ["Rost", "#8a4216"], grau: ["Grau", "#4a4f5c"], nacht: ["Nacht", "#17122b"] };
+function setBackground(name) {
+  const color = (Object.hasOwn(BACKGROUNDS, name) ? BACKGROUNDS[name] : BACKGROUNDS.lila)[1];
+  document.documentElement.style.setProperty("--lachstopp-bg", color);
+  document.querySelector('meta[name="theme-color"]').content = color;
+}
+try { setBackground(JSON.parse(localStorage.getItem("lachstopp-app")).background); } catch (e) { /* bleibt lila */ }
+</script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: #5a3390; color: #f6f0ff; font: 16px/1.4 system-ui, sans-serif;
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--lachstopp-bg, #5a3390); color: #f6f0ff; font: 16px/1.4 system-ui, sans-serif;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   #stage { min-height: 100vh; min-height: 100dvh; overflow: hidden; overflow: clip; }
   main { max-width: 520px; margin: 0 auto; }
@@ -27,6 +38,12 @@
   .num { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; }
   .num input { width: 90px; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: #2b1b3d; text-align: right; }
   .num input:disabled { opacity: .5; }
+  #backgrounds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0 0; padding: 0; border: 0; }
+  #backgrounds label { position: relative; display: block; text-align: center; font-size: .85rem; cursor: pointer; }
+  #backgrounds input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  #backgrounds span { display: block; height: 52px; margin-bottom: 4px; border: 2px solid rgb(255 255 255 / .3); border-radius: 12px; background: repeating-conic-gradient(rgb(255 255 255 / .14) 0 15deg, transparent 15deg 30deg) var(--color); }
+  #backgrounds input:checked + span { border-color: #fff; box-shadow: 0 0 0 3px #35d0ba; }
+  #backgrounds input:focus-visible + span { outline: 3px solid #fff; outline-offset: 4px; }
   .sound { padding: 12px 0; border-top: 1px solid #5a4376; }
   .name { color: #d3c6e4; font-size: .9rem; overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -36,9 +53,9 @@
   #info li { margin: 6px 0; }
   #info p { color: #e6dcf2; }
   /* Begrüßung beim Öffnen: Smiley, der Tränen lacht */
-  #splash { position: fixed; z-index: 1000; inset: 0; overflow: hidden; background: #5a3390; cursor: pointer; }
+  #splash { position: fixed; z-index: 1000; inset: 0; overflow: hidden; background: var(--lachstopp-bg, #5a3390); cursor: pointer; }
   #splash > * { position: absolute; left: 50%; top: 42%; }
-  #splash .rays { width: 200vmax; height: 200vmax; margin: -100vmax; background: repeating-conic-gradient(#6b4a99 0 10deg, #5a3390 10deg 20deg); }
+  #splash .rays { width: 200vmax; height: 200vmax; margin: -100vmax; background: repeating-conic-gradient(rgb(255 255 255 / .11) 0 10deg, transparent 10deg 20deg); }
   #splash .joy, #splash .wave { width: min(66vw, 40vh); aspect-ratio: 1; translate: -50% -50%; }
   #splash .joy svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   #splash .wave { border: 10px solid #f2cf63; border-radius: 50%; opacity: 0; }
@@ -47,7 +64,7 @@
   #splash p { left: 0; right: 0; top: calc(42% + min(38vw, 24vh)); margin: 0; text-align: center; color: #fff; font-size: clamp(2.4rem, 13vw, 4rem); line-height: 1.1; font-weight: 800; text-shadow: 0 4px 0 #26133f; }
   /* Kurze Einführung beim ersten Start: fünf Szenen, der Balken oben gibt das Tempo vor.
      Die Grundwerte sind jeweils der Endzustand, damit es auch ohne Animationen stimmt. */
-  #intro { width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; text-align: center; background: #5a3390;
+  #intro { width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; text-align: center; background: var(--lachstopp-bg, #5a3390);
     padding: calc(14px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); }
   #intro[open] { display: flex; flex-direction: column; align-items: center; }
   #intro > * { width: 100%; max-width: 440px; }
@@ -130,6 +147,8 @@
   <label class="num">Spielzeit (Minuten) <input id="minutes" type="number" inputmode="numeric" min="1" max="120"></label>
   <label class="num">Countdown (Sekunden) <input id="countdown" type="number" inputmode="numeric" min="0" max="60"></label>
   <label class="num">Rot blinken (Sekunden) <input id="flash" type="number" inputmode="numeric" min="0" max="30"></label>
+  <h3 id="backgrounds-title">Hintergrund</h3>
+  <div id="backgrounds" role="radiogroup" aria-labelledby="backgrounds-title"></div>
   <h3>Sounds</h3>
   <p>Eigene Dateien bleiben nur auf diesem Gerät und werden nicht hochgeladen.</p>
   <div id="sounds"></div>
@@ -145,7 +164,7 @@
     <section class="scene"><div class="art" aria-hidden="true"><i class="ring"></i><i class="ring"></i><div class="big">GELACHT!</div></div><h2>Jemand lacht?</h2><p>Sofort auf den großen Buzzer hauen. Die Zeit hält an.</p></section>
     <section class="scene"><div class="art" data-art="life" aria-hidden="true"></div><h2>Leben weg!</h2><p>Kleinen Buzzer bei der Person drücken. Alle haben zwei Leben.</p></section>
     <section class="scene"><div class="art" data-art="win" aria-hidden="true"></div><h2>Wer übrig bleibt, gewinnt!</h2><p>Ohne Leben ist man raus. Bei Zeitablauf zählen die meisten Leben.</p></section>
-    <section class="scene setup"><div class="art" data-art="menu" aria-hidden="true"></div><h2>Passt alles?</h2><p>Spielzeit, Countdown und Sounds ändert ihr im Menü oben rechts unter „Einstellungen“.</p>
+    <section class="scene setup"><div class="art" data-art="menu" aria-hidden="true"></div><h2>Passt alles?</h2><p>Spielzeit, Countdown, Hintergrund und Sounds ändert ihr im Menü oben rechts unter „Einstellungen“.</p>
       <button id="intro-awake" type="button" role="switch"><span>Display anlassen<small id="intro-awake-note"></small></span><i></i></button></section>
   </div>
   <button id="intro-next" class="done" type="button">Weiter</button>
@@ -168,7 +187,7 @@
   <ul>
     <li>Den Gong könnt ihr frei einsetzen, zum Beispiel um einen Auftritt anzukündigen.</li>
     <li>Einigt euch vorher, was als Lachen zählt, etwa ob ein Grinsen schon reicht.</li>
-    <li>Spielzeit, Countdown und Sounds ändert ihr im Menü oben rechts unter „Einstellungen“.</li>
+    <li>Spielzeit, Countdown, Hintergrund und Sounds ändert ihr im Menü oben rechts unter „Einstellungen“.</li>
   </ul>
   <h3>Hinweise zur Nutzung</h3>
   <ul>
@@ -190,7 +209,7 @@
 <script>
 const KINDS = { start: "Start und Weiter", stop: "Stopp (jemand lacht)", end: "Spielende", gong: "Gong", life: "Leben verloren" };
 const LIMITS = { minutes: [1, 120], countdown: [0, 60], flash: [0, 30] };
-const options = { minutes: 20, countdown: 3, flash: 4 };
+const options = { minutes: 20, countdown: 3, flash: 4, background: "lila" };
 const files = {}; // je Sound: { name, url }
 const $ = (id) => document.getElementById(id);
 const card = document.createElement("lachstopp-card");
@@ -239,6 +258,31 @@ function apply() {
 function stopPreview() {
   if (preview) preview.pause();
   preview = null;
+}
+
+function saveOptions() {
+  try { localStorage.setItem("lachstopp-app", JSON.stringify(options)); } catch (e) { /* gilt bis zum Neuladen */ }
+}
+
+// Die Auswahl gilt sofort und wird gespeichert.
+function drawBackgrounds() {
+  if (!Object.hasOwn(BACKGROUNDS, options.background)) options.background = "lila";
+  $("backgrounds").replaceChildren(...Object.entries(BACKGROUNDS).map(([id, [label, color]]) => {
+    const box = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "background";
+    input.checked = id === options.background;
+    input.addEventListener("change", () => {
+      options.background = id;
+      setBackground(id);
+      saveOptions();
+    });
+    const swatch = document.createElement("span");
+    swatch.style.setProperty("--color", color);
+    box.append(input, swatch, label);
+    return box;
+  }));
 }
 
 function drawSounds() {
@@ -297,6 +341,7 @@ card.addEventListener("lachstopp-settings", () => {
   for (const id in LIMITS) $(id).value = options[id];
   const playing = card._state.phase !== "ready";
   $("minutes").disabled = playing; // Eine andere Spielzeit würde das laufende Spiel beenden.
+  drawBackgrounds();
   drawSounds();
   $("settings").showModal();
 });
@@ -442,7 +487,7 @@ $("settings").addEventListener("close", () => {
     const value = Math.round($(id).valueAsNumber);
     if (Number.isFinite(value)) options[id] = Math.min(max, Math.max(min, value));
   }
-  try { localStorage.setItem("lachstopp-app", JSON.stringify(options)); } catch (e) { /* gilt bis zum Neuladen */ }
+  saveOptions();
   apply();
 });
 

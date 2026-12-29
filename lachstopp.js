@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 32;
+const VERSION = 33;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -91,7 +91,7 @@ const STYLE = `
   .gong .mallet { width: 76px; height: 100px; right: -44px; top: 32px; transform-origin: 85% 95%; z-index: 1; }
   .gong .star { width: 22px; height: 22px; left: calc(50% - 11px); top: calc(50% - 11px); }
   .gong:active { transform: scale(.96); }
-  .bg { position: absolute; inset: 0; z-index: -2; background: ${BACKGROUND}; }
+  .bg { position: absolute; inset: 0; z-index: -2; background: var(--lachstopp-bg, ${BACKGROUND}); }
   .stage { position: relative; }
   /* Halb so groß gezeichnet und verdoppelt, das spart beim Drehen Speicher. */
   .rays { position: absolute; z-index: -1; left: 50%; top: calc(20px + var(--b) / 2); width: 110vmax; height: 110vmax; margin: -55vmax 0 0 -55vmax; border-radius: 50%; pointer-events: none; will-change: transform; transform: scale(2);
@@ -1190,11 +1190,12 @@ class LachstoppCard extends HTMLElement {
     if (!card.animate || !(seconds > 0)) return;
     const pulses = Math.max(1, Math.round(seconds / 0.75));
     const red = "#c8102e";
+    const base = getComputedStyle(card).backgroundColor;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this._flash = calm
       ? card.animate([{ backgroundColor: red }, { backgroundColor: red }], { duration: seconds * 1000 })
-      : card.animate([{ backgroundColor: BACKGROUND }, { backgroundColor: red, offset: 0.25 },
-        { backgroundColor: red, offset: 0.6 }, { backgroundColor: BACKGROUND }], { duration: (seconds * 1000) / pulses, iterations: pulses });
+      : card.animate([{ backgroundColor: base }, { backgroundColor: red, offset: 0.25 },
+        { backgroundColor: red, offset: 0.6 }, { backgroundColor: base }], { duration: (seconds * 1000) / pulses, iterations: pulses });
   }
 
   _setText(el, text) {
