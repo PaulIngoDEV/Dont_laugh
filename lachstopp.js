@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 31;
+const VERSION = 32;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -27,14 +27,14 @@ const STYLE = `
   .cancel { display: none; min-height: 44px; padding: 0 14px; border-radius: 10px; background: #341b57; }
   .countdown .cancel { display: block; }
   /* Menü-Knopf: drei Striche, geöffnet ein Kreuz */
-  .menu { position: relative; width: 48px; height: 44px; padding: 0; border-radius: 10px; background: #341b57; }
-  .menu i { position: absolute; left: 12px; top: 20.5px; width: 24px; height: 3px; border-radius: 2px; background: currentColor; transition: transform .2s, opacity .2s; }
+  .menu { position: relative; width: 48px; height: 48px; padding: 0; border-radius: 50%; background: #341b57; }
+  .menu i { position: absolute; left: 13px; top: 22.5px; width: 22px; height: 3px; border-radius: 2px; background: currentColor; transition: transform .2s, opacity .2s; }
   .menu i:nth-child(1) { transform: translateY(-7px); }
   .menu i:nth-child(3) { transform: translateY(7px); }
   .menu[aria-expanded="true"] i:nth-child(1) { transform: rotate(45deg); }
   .menu[aria-expanded="true"] i:nth-child(2) { opacity: 0; }
   .menu[aria-expanded="true"] i:nth-child(3) { transform: rotate(-45deg); }
-  .items { position: absolute; right: 0; top: 52px; width: 236px; padding: 6px; border-radius: 16px; background: #26133f; border: 2px solid #6d4b9b; box-shadow: 0 12px 32px rgb(0 0 0 / .5); transform-origin: calc(100% - 24px) 0; animation: pop .28s cubic-bezier(.3, 1.6, .5, 1); }
+  .items { position: absolute; right: 0; top: 56px; width: 236px; padding: 6px; border-radius: 16px; background: #26133f; border: 2px solid #6d4b9b; box-shadow: 0 12px 32px rgb(0 0 0 / .5); transform-origin: calc(100% - 24px) 0; animation: pop .28s cubic-bezier(.3, 1.6, .5, 1); }
   .items[hidden] { display: none; }
   .items button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 12px; border-radius: 10px; background: none; text-align: left; font-weight: 600; }
   .items button:active { background: #4a2a75; }
@@ -172,6 +172,8 @@ const FRAME = `<svg class="frame" viewBox="0 0 220 186" aria-hidden="true"><path
 const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="4.4">${[0, 45, 90, 135].map((turn) => `<path d="M12 1.5V6M12 18V22.5" transform="rotate(${turn} 12 12)"/>`).join("")}</g><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="4"/></svg>`;
 
 const INFO = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="7.4" r="1.6" fill="currentColor"/><path d="M12 11.2V17" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>`;
+
+const PLAY = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M10 7.8V16.2L16.6 12Z" fill="currentColor"/></svg>`;
 
 const RESTART = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12A7.5 7.5 0 1 1 16.8 6.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M17.8 1.8V7.6H12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -520,6 +522,7 @@ class LachstoppCard extends HTMLElement {
       this._closeMenu();
       this.dispatchEvent(new CustomEvent(name));
     };
+    $(".intro").addEventListener("click", choose("lachstopp-intro"));
     $(".info").addEventListener("click", choose("lachstopp-info"));
     $(".gear").addEventListener("click", choose("lachstopp-settings"));
     $(".cancel").addEventListener("click", () => this._askReset());
@@ -761,6 +764,7 @@ class LachstoppCard extends HTMLElement {
         <div class="head"><h2></h2><button class="awake" type="button" role="switch" aria-label="Display anlassen"><i></i>Display</button><div class="tools">${this._config.page ? `<button class="cancel" type="button">Abbrechen</button>
           <button class="menu" type="button" aria-label="Menü" aria-expanded="false"><i></i><i></i><i></i></button>
           <div class="items" hidden><button class="restart" type="button">${RESTART}<span class="reset-text"></span></button>
+            <button class="intro" type="button">${PLAY}<span>Einführung ansehen</span></button>
             <button class="info" type="button">${INFO}<span>Anleitung &amp; Info</span></button>
             <button class="gear" type="button">${GEAR}<span>Einstellungen</span></button></div>` : `<button class="reset reset-text" type="button"></button>`}</div></div>
         <div class="time" role="timer"></div>

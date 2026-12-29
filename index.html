@@ -90,7 +90,7 @@
   .raus { padding: 5px 10px; border: 3px solid #ff5a66; border-radius: 8px; color: #ff5a66; font-weight: 800; letter-spacing: .08em; transform: rotate(-7deg); }
   .setup .art { height: 142px; }
   .setup h2 { margin-top: 20px; }
-  .burger { position: absolute; right: 30px; top: 0; display: grid; place-content: center; gap: 5px; width: 52px; height: 46px; border-radius: 12px; background: #341b57; animation: press 1.2s .4s; }
+  .burger { position: absolute; right: 30px; top: 0; display: grid; place-content: center; gap: 5px; width: 50px; height: 50px; border-radius: 50%; background: #341b57; animation: press 1.2s .4s; }
   .burger i { width: 26px; height: 3px; border-radius: 2px; background: #fff; }
   .entry { position: absolute; right: 30px; top: 56px; display: flex; align-items: center; gap: 12px; width: 220px; height: 66px; padding: 0 16px; border: 2px solid #6d4b9b; border-radius: 16px; background: #26133f; font-weight: 700; font-size: 1.1rem; transform-origin: calc(100% - 26px) 0; animation: drop .35s 1.1s cubic-bezier(.3, 1.6, .5, 1) backwards; }
   .entry svg { width: 28px; height: 28px; color: #cdb6ea; animation: spin 1.1s 1.5s ease-in-out; }
@@ -431,6 +431,7 @@ $("intro").addEventListener("click", (event) => { if (!$("intro-awake").contains
 $("scenes").addEventListener("click", () => { if (scene < scenes.length - 1) nextScene(); });
 $("intro-skip").addEventListener("click", () => $("intro").close());
 $("intro").addEventListener("close", () => scenes.forEach((el) => el.classList.remove("now")));
+card.addEventListener("lachstopp-intro", showIntro);
 $("info-intro").addEventListener("click", () => { $("info").close(); showIntro(); });
 
 $("info-done").addEventListener("click", () => $("info").close());
