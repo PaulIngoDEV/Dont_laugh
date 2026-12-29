@@ -1,6 +1,6 @@
 /* Lachstopp, Spielfeld der Web-App (auch als Home-Assistant-Karte nutzbar): 20-Minuten-Timer, Buzzer und Leben-Zähler */
 
-const VERSION = 28;
+const VERSION = 29;
 const BACKGROUND = "#5a3390";
 const LIVES = 2;
 
@@ -23,10 +23,26 @@ const STYLE = `
   button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   .reset { background: #341b57; border-radius: 10px; padding: 0 14px; min-height: 44px; flex: none; }
-  .tools { display: flex; gap: 8px; flex: none; }
-  .gear, .info { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 10px; background: #341b57; }
-  .gear svg, .info svg { width: 24px; height: 24px; }
-  @media (max-width: 379px) { .page .awake { font-size: 0; gap: 0; } } /* schmale Handys: nur der Schalter */
+  .tools { position: relative; z-index: 20; display: flex; gap: 8px; flex: none; }
+  .cancel { display: none; min-height: 44px; padding: 0 14px; border-radius: 10px; background: #341b57; }
+  .countdown .cancel { display: block; }
+  /* Menü-Knopf: drei Striche, geöffnet ein Kreuz */
+  .menu { position: relative; width: 48px; height: 44px; padding: 0; border-radius: 10px; background: #341b57; }
+  .menu i { position: absolute; left: 12px; top: 20.5px; width: 24px; height: 3px; border-radius: 2px; background: currentColor; transition: transform .2s, opacity .2s; }
+  .menu i:nth-child(1) { transform: translateY(-7px); }
+  .menu i:nth-child(3) { transform: translateY(7px); }
+  .menu[aria-expanded="true"] i:nth-child(1) { transform: rotate(45deg); }
+  .menu[aria-expanded="true"] i:nth-child(2) { opacity: 0; }
+  .menu[aria-expanded="true"] i:nth-child(3) { transform: rotate(-45deg); }
+  .items { position: absolute; right: 0; top: 52px; width: 236px; padding: 6px; border-radius: 16px; background: #26133f; border: 2px solid #6d4b9b; box-shadow: 0 12px 32px rgb(0 0 0 / .5); transform-origin: calc(100% - 24px) 0; animation: pop .28s cubic-bezier(.3, 1.6, .5, 1); }
+  .items[hidden] { display: none; }
+  .items button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 12px; border-radius: 10px; background: none; text-align: left; font-weight: 600; }
+  .items button:active { background: #4a2a75; }
+  .items button:disabled { opacity: .45; cursor: default; background: none; }
+  .items svg { width: 24px; height: 24px; flex: none; color: #cdb6ea; }
+  @media (hover: hover) { .items button:not(:disabled):hover { background: #3d2263; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.3); } }
+  @media (prefers-reduced-motion: reduce) { .items { animation: none; } .menu i { transition: none; } }
   /* Klappanzeige: jede Ziffer besteht aus zwei Hälften, beim Wechsel klappt ein Blatt um */
   .time { position: relative; pointer-events: none; display: flex; justify-content: center; gap: .07em; font-size: clamp(2.8rem, min(19vw, 8.8vh), 5.2rem); font-weight: 800; line-height: 1; margin: 16px 0 14px; font-variant-numeric: tabular-nums; }
   .time.long { font-size: clamp(2.4rem, min(15vw, 8vh), 4.4rem); }
@@ -156,6 +172,8 @@ const FRAME = `<svg class="frame" viewBox="0 0 220 186" aria-hidden="true"><path
 const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="4.4">${[0, 45, 90, 135].map((turn) => `<path d="M12 1.5V6M12 18V22.5" transform="rotate(${turn} 12 12)"/>`).join("")}</g><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="4"/></svg>`;
 
 const INFO = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="7.4" r="1.6" fill="currentColor"/><path d="M12 11.2V17" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>`;
+
+const RESTART = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12A7.5 7.5 0 1 1 16.8 6.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M17.8 1.8V7.6H12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 // Bild auf dem kleinen Buzzer: stummer Smiley in Weiß
 const MUTE = `<svg class="mute" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"><circle cx="16" cy="16" r="13"/><path d="M8.8 10.2L13 14.4M13 10.2L8.8 14.4M19 10.2L23.2 14.4M23.2 10.2L19 14.4"/><path d="M9.5 21H22.5M13 18.8V23.2M19 18.8V23.2" stroke-width="2.2"/></g></svg>`;
@@ -295,6 +313,7 @@ class LachstoppCard extends HTMLElement {
     clearTimeout(this._endTimer);
     this._hideBoom();
     this._stopGag();
+    this._closeMenu();
     document.removeEventListener("visibilitychange", this._onVisible);
     this._syncWakeLock();
     clearTimeout(this._confirmTimer);
@@ -489,6 +508,51 @@ class LachstoppCard extends HTMLElement {
     if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 600]);
     this._save();
     this._update();
+  }
+
+  // Menü oben rechts (nur in der Web-App)
+  _buildMenu($) {
+    this._closeMenu();
+    this._el.menu = $(".menu");
+    this._el.items = $(".items");
+    this._el.restart = $(".restart");
+    const choose = (name) => () => {
+      this._closeMenu();
+      this.dispatchEvent(new CustomEvent(name));
+    };
+    $(".info").addEventListener("click", choose("lachstopp-info"));
+    $(".gear").addEventListener("click", choose("lachstopp-settings"));
+    $(".cancel").addEventListener("click", () => this._askReset());
+    this._el.restart.addEventListener("click", () => {
+      this._askReset();
+      if (!this._confirming) this._closeMenu(); // Bei der Rückfrage bleibt das Menü offen.
+    });
+    this._el.menu.addEventListener("click", () => (this._menuOpen ? this._closeMenu() : this._openMenu()));
+  }
+
+  _openMenu() {
+    this._menuOpen = new AbortController();
+    this._el.items.hidden = false;
+    this._el.menu.setAttribute("aria-expanded", "true");
+    const { signal } = this._menuOpen;
+    // Tippen daneben schließt das Menü. Der Buzzer reagiert dabei trotzdem sofort.
+    const tools = this._el.items.parentNode;
+    window.addEventListener("pointerdown", (event) => {
+      if (!event.composedPath().includes(tools)) this._closeMenu();
+    }, { signal });
+    window.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      this._closeMenu();
+      this._el.menu.focus();
+    }, { signal });
+  }
+
+  _closeMenu() {
+    if (!this._menuOpen) return;
+    this._menuOpen.abort();
+    this._menuOpen = null;
+    this._el.items.hidden = true;
+    this._el.menu.setAttribute("aria-expanded", "false");
   }
 
   _askReset() {
@@ -694,7 +758,11 @@ class LachstoppCard extends HTMLElement {
       <style>${STYLE}</style>
       <ha-card>
         <div class="bg"></div>
-        <div class="head"><h2></h2><button class="awake" type="button" role="switch" aria-label="Display anlassen"><i></i>Display</button><div class="tools"><button class="reset" type="button"></button>${this._config.page ? `<button class="info" type="button" aria-label="Info und Spielanleitung" title="Info und Spielanleitung">${INFO}</button><button class="gear" type="button" aria-label="Einstellungen" title="Einstellungen">${GEAR}</button>` : ""}</div></div>
+        <div class="head"><h2></h2><button class="awake" type="button" role="switch" aria-label="Display anlassen"><i></i>Display</button><div class="tools">${this._config.page ? `<button class="cancel" type="button">Abbrechen</button>
+          <button class="menu" type="button" aria-label="Menü" aria-expanded="false"><i></i><i></i><i></i></button>
+          <div class="items" hidden><button class="restart" type="button">${RESTART}<span class="reset-text"></span></button>
+            <button class="info" type="button">${INFO}<span>Anleitung &amp; Info</span></button>
+            <button class="gear" type="button">${GEAR}<span>Einstellungen</span></button></div>` : `<button class="reset reset-text" type="button"></button>`}</div></div>
         <div class="time" role="timer"></div>
         <div class="status" aria-live="polite"></div>
         <div class="stage"><div class="rays"></div><i class="blast"></i><i class="blast"></i><svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" pathLength="1"/></svg><button class="buzzer" type="button"><span class="label"></span></button>
@@ -705,7 +773,7 @@ class LachstoppCard extends HTMLElement {
       </ha-card>`;
     const $ = (sel) => this.shadowRoot.querySelector(sel);
     this._el = {
-      card: $("ha-card"), reset: $(".reset"), time: $(".time"), 
+      card: $("ha-card"), reset: $(".reset-text"), time: $(".time"), 
       label: $(".label"), ring: $(".ring circle"), bg: $(".bg"), boom: $(".boom"), status: $(".status"), buzzer: $(".buzzer"),
     };
     // Die Strahlen drehen sich, solange der Timer läuft.
@@ -727,12 +795,9 @@ class LachstoppCard extends HTMLElement {
       this._playSound("gong");
       this._shakeGong();
     });
-    this._el.reset.addEventListener("click", () => this._askReset());
+    if (this._config.page) this._buildMenu($);
+    else this._el.reset.addEventListener("click", () => this._askReset());
     this._el.buzzer.addEventListener("click", () => this._press());
-    const gear = $(".gear");
-    if (gear) gear.addEventListener("click", () => this.dispatchEvent(new CustomEvent("lachstopp-settings")));
-    const info = $(".info");
-    if (info) info.addEventListener("click", () => this.dispatchEvent(new CustomEvent("lachstopp-info")));
     this._el.list = $(".players");
     this._renderPlayers();
   }
@@ -1153,7 +1218,8 @@ class LachstoppCard extends HTMLElement {
     }
     this._el.card.className = `${this._config.page ? "page " : ""}${s.phase}${left <= 60000 && s.phase !== "ready" ? " last" : ""}`;
     this._setText(this._el.status, this._statusText());
-    this._setText(this._el.reset, this._confirming ? "Wirklich?" : s.phase === "countdown" ? "Abbrechen" : "Neu");
+    this._setText(this._el.reset, this._config.page ? (this._confirming ? "Wirklich neu starten?" : "Neues Spiel") : this._confirming ? "Wirklich?" : s.phase === "countdown" ? "Abbrechen" : "Neu");
+    if (this._el.restart) this._el.restart.disabled = ["ready", "countdown"].includes(s.phase);
     this._setText(this._el.label, { ready: "START", countdown: s.startAt ? String(this._countdownLeft()) : "", running: Date.now() < (this._goUntil || 0) ? "LOS!" : "GELACHT!", buzzed: "WEITER", over: "NEUES SPIEL" }[s.phase]);
     this._el.players.forEach(({ box, row, faces, button, name, flipping }, i) => {
       const n = s.lives[i];
